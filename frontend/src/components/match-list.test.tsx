@@ -114,7 +114,7 @@ describe("MatchList", () => {
   });
 
   it.each([
-    [page([], { scoring: { ...page([]).scoring, state: "no_cv" } }), NO_FILTERS, "Upload a CV"],
+    [page([], { scoring: { ...page([]).scoring, state: "no_cv" } }), NO_FILTERS, "Upload a CV to see matches."],
     [page([]), NO_FILTERS, "Jobs that fail your preferences are hidden"],
     [page([]), { min: 90, all: true, page: 1 }, "Clear the filters"],
   ])("explains an empty list", async (body, filters, words) => {
