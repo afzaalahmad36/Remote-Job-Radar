@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { type Cv, CvUpload } from "@/components/cv-upload";
+import { SkillsEditor } from "@/components/skills-editor";
 import { callOurApi } from "@/lib/browser-api";
 import { postedDate } from "@/lib/matches/format";
 import { messageFor } from "@/lib/messages";
@@ -137,7 +138,9 @@ export function CvPanel() {
           Your CV and its scores were deleted.
         </p>
       )}
-      {cv && <StoredCv key={cv.updated_at} cv={cv} />}
+      {cv && <StoredCv key={`cv ${cv.updated_at}`} cv={cv} />}
+      {/* A new CV means new skills: the key makes the editor read them again. */}
+      {cv && <SkillsEditor key={`skills ${cv.updated_at}`} />}
       <CvUpload
         replacing={cv !== null}
         onSaved={(saved) => {

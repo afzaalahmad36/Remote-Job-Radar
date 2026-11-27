@@ -1,5 +1,6 @@
 // Everything here is invented: no real CV is used anywhere.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CvPanel } from "./cv-panel";
@@ -7,6 +8,14 @@ import { type Cv, MAX_CV_BYTES } from "./cv-upload";
 
 const router = { replace: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
+// The skills editor has its own tests. Here: only whether it is there, and read afresh.
+const skillsMounted = vi.fn();
+function SkillsStub() {
+  useEffect(() => void skillsMounted(), []);
+  return <p>skills editor</p>;
+}
+vi.mock("@/components/skills-editor", () => ({ SkillsEditor: () => <SkillsStub /> }));
 
 const fetchMock = vi.fn<typeof fetch>();
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -38,6 +47,7 @@ const click = (name: string) => fireEvent.click(screen.getByRole("button", { nam
 const sent = () => fetchMock.mock.calls.slice(1);
 
 beforeEach(() => {
+  skillsMounted.mockReset();
   router.replace.mockReset();
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
@@ -45,6 +55,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("CvPanel", () => {
+  it("has the skills editor only with a CV, and reads it again after a new upload", async () => {
+    answers(NO_CV(), json(200, CV), json(200, { ...CV, updated_at: "2026-11-03T00:00:00Z" }));
+    render(<CvPanel />);
+    await screen.findByRole("button", { name: "Upload" });
+    expect(screen.queryByText("skills editor")).toBeNull();
+
+    choose(file());
+    click("Upload");
+    await screen.findByText("skills editor");
+    choose(file());
+    click("Upload");
+    click("Yes, replace it");
+
+    await vi.waitFor(() => expect(skillsMounted).toHaveBeenCalledTimes(2));
+  });
+
   it("shows the stored CV, with its text as plain text", async () => {
     answers(json(200, CV));
 

@@ -92,6 +92,9 @@ export function SessionGate({ children }: { children: ReactNode }) {
           <Link className="underline" href="/cv">
             CV
           </Link>
+          <Link className="underline" href="/preferences">
+            Preferences
+          </Link>
         </nav>
         <span className="flex items-center gap-3">
           <span className="break-all">{state.user.email}</span>
