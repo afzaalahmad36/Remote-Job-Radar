@@ -282,7 +282,7 @@ describe("forwarding", () => {
   });
 
   it("answers 404 for a path that is not on the list", async () => {
-    for (const path of [["cv"], ["auth", "refresh"], ["users", "me", ".."]]) {
+    for (const path of [["jobs"], ["auth", "refresh"], ["users", "me", ".."]]) {
       expect((await me(SESSION, path)).status).toBe(404);
     }
     expect(fetchMock).not.toHaveBeenCalled();

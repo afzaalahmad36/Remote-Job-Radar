@@ -24,6 +24,39 @@ describe("callOurApi", () => {
     ]);
   });
 
+  it("sends a body with its content type", async () => {
+    fetchMock.mockResolvedValue(json(200, {}));
+    const file = new Blob(["invented"]);
+
+    await callOurApi("/api/v1/cv", { method: "PUT", body: file, contentType: "text/plain" });
+
+    expect(fetchMock.mock.calls[0]![1]).toEqual({
+      method: "PUT",
+      body: file,
+      headers: { "Content-Type": "text/plain" },
+      cache: "no-store",
+    });
+  });
+
+  it("accepts an answer without a body", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    expect(await callOurApi("/api/v1/cv", { method: "DELETE" })).toEqual({
+      kind: "ok",
+      data: undefined,
+    });
+  });
+
+  it("gives the message that came with an upload error", async () => {
+    fetchMock.mockResolvedValue(json(422, { code: "cv_unreadable", message: "No text." }));
+
+    expect(await callOurApi("/api/v1/cv")).toEqual({
+      kind: "error",
+      code: "cv_unreadable",
+      message: "No text.",
+    });
+  });
+
   it.each([
     ["not_signed_in", "/login"],
     ["session_ended", "/login?notice=session_ended"],

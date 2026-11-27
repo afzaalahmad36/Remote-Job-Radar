@@ -4,11 +4,32 @@ import type { ApiPath } from "@/lib/api/client";
 // The auth endpoints can never be listed: their answers hold tokens, which must not reach the page.
 type ForwardablePath = Exclude<ApiPath, `/api/v1/auth/${string}`>;
 
+/** What a request body may be. Without this on a rule, no body is read or passed on. */
+export interface BodyRule {
+  types: readonly string[]; // allowed Content-Type values
+  maxBytes: number;
+  timeoutMs?: number;
+  // Error codes whose message from the API is shown to the user. Only for codes whose message
+  // the API picks from fixed phrases that never quote what was sent.
+  apiMessages?: readonly string[];
+}
+
 export interface ForwardRule {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: ForwardablePath; // typed from openapi.json, so a rule for a missing endpoint fails to build
   query?: readonly string[]; // the query parameters passed on; any other one is dropped
+  body?: BodyRule;
 }
+
+const JSON_BODY: BodyRule = { types: ["application/json"], maxBytes: 32 * 1024 };
+
+// The API's own limit is CV_MAX_FILE_BYTES, 2 MB by default. Raising it there needs a change here.
+const CV_BODY: BodyRule = {
+  types: ["application/pdf", "text/plain", "application/octet-stream"],
+  maxBytes: 2 * 1024 * 1024,
+  timeoutMs: 30_000, // reading a PDF alone may take the API 10 s
+  apiMessages: ["cv_too_large", "cv_unsupported_type", "cv_unreadable", "cv_busy"],
+};
 
 export const FORWARD_RULES: readonly ForwardRule[] = [
   { method: "GET", path: "/api/v1/users/me" },
@@ -20,6 +41,13 @@ export const FORWARD_RULES: readonly ForwardRule[] = [
   { method: "GET", path: "/api/v1/matches/status" },
   { method: "GET", path: "/api/v1/matches/{job_id}" },
   { method: "POST", path: "/api/v1/matches/rescore" },
+  { method: "GET", path: "/api/v1/cv" },
+  { method: "PUT", path: "/api/v1/cv", body: CV_BODY },
+  { method: "DELETE", path: "/api/v1/cv" },
+  { method: "GET", path: "/api/v1/cv/skills" },
+  { method: "PUT", path: "/api/v1/cv/skills", body: JSON_BODY },
+  { method: "GET", path: "/api/v1/preferences" },
+  { method: "PUT", path: "/api/v1/preferences", body: JSON_BODY },
 ];
 
 // Every path parameter of this API is a UUID.
@@ -49,21 +77,22 @@ function allowedQuery(search: URLSearchParams, names: readonly string[]): string
 }
 
 /**
- * The API path to call for these URL segments (what follows `/api/v1/`) and this query, or null if
- * not allowed.
+ * The API call for these URL segments (what follows `/api/v1/`) and this query, or null if not
+ * allowed.
  *
  * A fixed segment must be equal and a parameter must be a UUID, so "..", encoded slashes and
  * other tricks never match.
  */
-export function forwardPath(
+export function forwardTarget(
   method: string,
   segments: readonly string[],
   search: URLSearchParams = new URLSearchParams(),
   rules: readonly ForwardRule[] = FORWARD_RULES,
-): string | null {
+): { path: string; body?: BodyRule } | null {
   // A "/" inside one segment would change how many parts the joined path has.
   if (segments.some((segment) => segment.includes("/"))) return null;
   const path = `/api/v1/${segments.join("/")}`;
   const rule = rules.find((r) => r.method === method && matches(r.path, path));
-  return rule ? path + allowedQuery(search, rule.query ?? []) : null;
+  if (!rule) return null;
+  return { path: path + allowedQuery(search, rule.query ?? []), body: rule.body };
 }

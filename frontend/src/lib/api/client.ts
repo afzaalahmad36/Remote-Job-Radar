@@ -30,6 +30,7 @@ export interface ApiRequest {
   token?: string;
   body?: BodyInit;
   contentType?: string;
+  timeoutMs?: number; // longer than the default only where the API itself needs longer
 }
 
 function apiUrl(path: string): URL {
@@ -71,7 +72,7 @@ export async function apiFetch(path: string, request: ApiRequest = {}): Promise<
       body: request.body,
       cache: "no-store", // one user's data must never be reused for another
       redirect: "error", // a redirect must not carry the token somewhere else
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(request.timeoutMs ?? TIMEOUT_MS),
     });
   } catch {
     throw new ApiError(0, "api_unreachable");

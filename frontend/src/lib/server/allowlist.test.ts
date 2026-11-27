@@ -1,10 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { FORWARD_RULES, forwardPath } from "./allowlist";
+import { FORWARD_RULES, forwardTarget } from "./allowlist";
 
 const ID = "3f2b8c1e-9a4d-4e6f-8b2a-1c5d7e9f0a3b";
 const query = (text: string) => new URLSearchParams(text);
+const forwardPath = (method: string, segments: string[], search?: URLSearchParams) =>
+  forwardTarget(method, segments, search)?.path ?? null;
 
 describe("forwardPath", () => {
   it("allows exactly these calls", () => {
@@ -15,6 +17,13 @@ describe("forwardPath", () => {
       "GET /api/v1/matches/status",
       "GET /api/v1/matches/{job_id}",
       "POST /api/v1/matches/rescore",
+      "GET /api/v1/cv",
+      "PUT /api/v1/cv",
+      "DELETE /api/v1/cv",
+      "GET /api/v1/cv/skills",
+      "PUT /api/v1/cv/skills",
+      "GET /api/v1/preferences",
+      "PUT /api/v1/preferences",
     ]);
     expect(forwardPath("GET", ["users", "me"])).toBe("/api/v1/users/me");
     expect(forwardPath("GET", ["matches"])).toBe("/api/v1/matches");
@@ -31,7 +40,8 @@ describe("forwardPath", () => {
     ["GET", ["users/me"]],
     ["POST", ["auth", "login"]],
     ["POST", ["auth", "refresh"]],
-    ["GET", ["cv"]],
+    ["POST", ["cv"]],
+    ["DELETE", ["preferences"]],
     ["GET", []],
     ["POST", ["matches"]],
     ["DELETE", ["matches", ID]],
@@ -62,6 +72,32 @@ describe("forwardPath", () => {
     `${ID}/..`,
   ])("refuses %j as a parameter", (value) => {
     expect(forwardPath("GET", ["matches", value])).toBeNull();
+  });
+});
+
+describe("request bodies", () => {
+  it("are taken by exactly the three PUTs, with these limits", () => {
+    const taking = FORWARD_RULES.filter((rule) => rule.body).map(
+      (rule) => `${rule.method} ${rule.path} ${rule.body!.maxBytes}`,
+    );
+
+    expect(taking).toEqual([
+      "PUT /api/v1/cv 2097152",
+      "PUT /api/v1/cv/skills 32768",
+      "PUT /api/v1/preferences 32768",
+    ]);
+  });
+
+  it("let the API's message through for CV upload errors only", () => {
+    const withMessages = FORWARD_RULES.filter((rule) => rule.body?.apiMessages);
+
+    expect(withMessages.map((rule) => rule.path)).toEqual(["/api/v1/cv"]);
+    expect(withMessages[0]!.body!.apiMessages).toEqual([
+      "cv_too_large",
+      "cv_unsupported_type",
+      "cv_unreadable",
+      "cv_busy",
+    ]);
   });
 });
 
