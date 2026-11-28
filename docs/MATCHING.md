@@ -363,10 +363,13 @@ the dedup key is `match:queued:<user id>` holding `1`, the run lock is `lock:mat
 ### Coalescing
 
 A publish waits 5 seconds (so the change commits first) and is dropped when one was published for the
-same user in the last few seconds (`SET key 1 NX EX`). A burst of 100 embedded jobs or five quick CV
-edits is one task, and that task reads the latest data whenever it runs. A run that ends with a request
-still open (a change arrived meanwhile, or its inputs changed while it ran) publishes one follow-up
-itself, so nothing waits for the sweep.
+same user in the last 5 seconds (`SET key 1 NX EX`), that is, while that task has not started yet. A
+burst of 100 embedded jobs or five quick CV edits is one task, and that task reads the latest data
+whenever it runs. A run that ends with a request still open (a change arrived meanwhile, or its inputs
+changed while it ran) publishes one follow-up itself, so nothing waits for the sweep.
+
+The window must not be longer than the wait. It used to be 10 seconds: a change made after the run had
+finished, but still inside the window, got no task and waited for the sweep, several minutes later.
 
 ### The run, and what makes it safe
 

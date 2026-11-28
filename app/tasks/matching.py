@@ -105,14 +105,16 @@ def enqueue_match_scoring(
     force: bool = False,
     dedup: PublishDedup | None = None,
 ) -> bool:
-    """Publish a scoring task for the user, unless one was published in the last few seconds.
+    """Publish a scoring task for the user, unless one is already waiting to start.
 
     True if a task was published. `force` skips the dedup (the sweep and the follow-up run have
     their own caps). May raise ENQUEUE_ERRORS (the queue or Redis is unreachable).
     """
     if not force:
         dedup = dedup or redis_dedup_for(get_settings().redis_url)
-        if not dedup.claim(user_id, int(delay) + 5):
+        # No longer than the countdown: a task that has started may already have read the request
+        # counter, so a later change must be able to publish again.
+        if not dedup.claim(user_id, max(1, int(delay))):  # Redis refuses a TTL of 0
             return False
     score_user_matches.apply_async(args=[str(user_id)], countdown=delay)
     return True
