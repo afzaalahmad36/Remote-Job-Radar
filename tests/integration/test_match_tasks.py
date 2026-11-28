@@ -90,6 +90,20 @@ class FakeDedup:
         return True
 
 
+class TimedDedup:
+    """Like Redis `SET NX EX`, on a clock the test moves."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self._expires: dict[uuid.UUID, float] = {}
+
+    def claim(self, user_id: uuid.UUID, ttl_seconds: int) -> bool:
+        if self._expires.get(user_id, 0.0) > self.now:
+            return False
+        self._expires[user_id] = self.now + ttl_seconds
+        return True
+
+
 def scorable_user(seed: Seeder) -> tuple[uuid.UUID, list[uuid.UUID]]:
     """A user with a CV (three skills, a vector) and two extracted jobs; nothing requested yet."""
     user_id = seed.user()
@@ -144,7 +158,26 @@ def test_a_burst_of_triggers_publishes_one_task(monkeypatch: pytest.MonkeyPatch)
 
     assert results.count(True) == 1 and results.count(False) == 99
     assert sent == [([str(user_id)], matching.SCORE_DELAY_SECONDS)]  # only the user id travels
-    assert {claim[1] for claim in dedup.claims} == {int(matching.SCORE_DELAY_SECONDS) + 5}
+    assert {claim[1] for claim in dedup.claims} == {int(matching.SCORE_DELAY_SECONDS)}
+
+
+def test_a_change_made_once_the_task_has_started_gets_a_task_of_its_own(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: list[list[str]] = []
+    monkeypatch.setattr(
+        matching.score_user_matches, "apply_async", lambda args, countdown: sent.append(args)
+    )
+    dedup, user_id = TimedDedup(), uuid.uuid4()
+    assert enqueue_match_scoring(user_id, dedup=dedup)
+
+    dedup.now = matching.SCORE_DELAY_SECONDS - 0.1  # still waiting: that task will see the change
+    assert not enqueue_match_scoring(user_id, dedup=dedup)
+    # From here on the task may already have read the request counter, so a change needs its own.
+    dedup.now = matching.SCORE_DELAY_SECONDS
+    assert enqueue_match_scoring(user_id, dedup=dedup)
+
+    assert len(sent) == 2
 
 
 def test_different_users_are_coalesced_separately(monkeypatch: pytest.MonkeyPatch) -> None:
