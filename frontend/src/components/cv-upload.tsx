@@ -76,7 +76,8 @@ export function CvUpload({ replacing, onSaved }: Props) {
           type="file"
           name="cv"
           accept=".pdf,.txt,application/pdf,text/plain"
-          className="mt-1 block w-full"
+          // Tailwind removes the browser's button look: without these it reads as plain text.
+          className="mt-1 block w-full file:mr-3 file:cursor-pointer file:rounded file:border file:border-slate-400 file:px-3 file:py-1"
           onChange={(event) => {
             setFile(event.target.files?.[0] ?? null);
             setConfirming(false);

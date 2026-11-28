@@ -34,7 +34,13 @@ function StoredCv({ cv }: { cv: Cv }) {
           Only the text is kept, not your file. Email addresses, phone numbers and links were hidden
           before saving. Names stay.
         </p>
-        <pre className="mt-2 max-h-96 overflow-auto rounded border border-slate-300 p-3 font-sans text-sm break-words whitespace-pre-wrap">
+        {/* It scrolls, so it must take keyboard focus, or arrow keys cannot reach the rest. */}
+        <pre
+          role="region"
+          aria-label="Stored CV text"
+          tabIndex={0}
+          className="mt-2 max-h-96 overflow-auto rounded border border-slate-300 p-3 font-sans text-sm break-words whitespace-pre-wrap"
+        >
           {cv.text}
         </pre>
       </details>
