@@ -13,6 +13,9 @@ const SECURITY_HEADERS = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false, // do not advertise the framework in every response
+  // A self-contained server folder, only for the Docker image (see Dockerfile). Elsewhere the
+  // build stays as it was, for `next start`.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   headers: async () => [{ source: "/:path*", headers: SECURITY_HEADERS }],
 };
 
