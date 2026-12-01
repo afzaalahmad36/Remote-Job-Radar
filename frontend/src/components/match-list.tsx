@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { MatchCard } from "@/components/match-card";
+import { Pager } from "@/components/pager";
 import { ScoringStatus } from "@/components/scoring-status";
 import { callOurApi } from "@/lib/browser-api";
 import { type Filters, filtersAddress, matchesPath, PAGE_SIZE } from "@/lib/matches/filters";
@@ -28,7 +29,7 @@ function Empty({ page, filters }: { page: MatchPage; filters: Filters }) {
   if (page.scoring.state === "pending" || page.scoring.state === "running") {
     return <p>No scores to show yet.</p>;
   }
-  const narrowed = filters.min !== null || filters.page > 1;
+  const narrowed = filters.min !== null || Boolean(filters.source) || filters.page > 1;
   return (
     <p>
       No matches to show.{" "}
@@ -39,29 +40,6 @@ function Empty({ page, filters }: { page: MatchPage; filters: Filters }) {
         </Link>
       )}
     </p>
-  );
-}
-
-function Pages({ filters, total }: { filters: Filters; total: number }) {
-  const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  if (last === 1 && filters.page === 1) return null;
-  const to = (page: number) => filtersAddress({ ...filters, page });
-  return (
-    <nav aria-label="Pages" className="mt-6 flex items-center gap-4">
-      {filters.page > 1 && (
-        <Link className="underline" href={to(filters.page - 1)}>
-          Previous
-        </Link>
-      )}
-      <span>
-        Page {filters.page} of {last}
-      </span>
-      {filters.page < last && (
-        <Link className="underline" href={to(filters.page + 1)}>
-          Next
-        </Link>
-      )}
-    </nav>
   );
 }
 
@@ -126,7 +104,12 @@ export function MatchList({ filters }: { filters: Filters }) {
           </ul>
         </>
       )}
-      <Pages filters={filters} total={page.total} />
+      <Pager
+        page={filters.page}
+        total={page.total}
+        size={PAGE_SIZE}
+        address={(number) => filtersAddress({ ...filters, page: number })}
+      />
     </>
   );
 }

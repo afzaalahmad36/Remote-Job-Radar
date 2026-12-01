@@ -50,7 +50,10 @@ export function warnings(match: Match): string[] {
 }
 
 /** "USD 90,000–120,000 per year", or null when the post gives no amount. */
-export function salary(job: Job): string | null {
+export function salary(
+  job: Pick<Job, "salary_min" | "salary_max" | "salary_currency"> &
+    Partial<Pick<Job, "salary_period">>,
+): string | null {
   const { salary_min: min, salary_max: max, salary_currency: currency } = job;
   if (min === null && max === null) return null;
   const number = (value: number) => value.toLocaleString("en-US");

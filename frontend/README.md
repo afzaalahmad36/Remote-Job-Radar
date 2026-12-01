@@ -1,7 +1,7 @@
 # Web dashboard (Phase 6)
 
-Next.js (App Router), TypeScript and Tailwind. So far: register, sign in, sign out, the list of
-ranked matches, the CV page and preferences. The browser never calls the API; the Next.js server does.
+Next.js (App Router), TypeScript and Tailwind. Register, sign in, sign out, the list of ranked
+matches, jobs, sources, the CV page and preferences. The browser never calls the API; the Next.js server does.
 
 Needs Node 24 (`.nvmrc`). Commands, from this folder:
 
@@ -24,10 +24,12 @@ in is refused.
 - `smoke.spec.ts`: pages load, with no backend at all.
 - `session.spec.ts`: sessions in the production build, against the stand-in `stub-api.mjs`. One
   test waits 31 seconds on purpose.
-- `stack.spec.ts`, `matches.spec.ts` and `profile.spec.ts`: against a real stack (API, worker and
-  database). They run only when `E2E_API_URL` is set and the demo account was seeded with
+- `stack.spec.ts`, `matches.spec.ts`, `profile.spec.ts` and `sources.spec.ts`: against a real stack
+  (API, worker and database). They run only when `E2E_API_URL` is set and the demo account was seeded with
   `--demo-password` (see the root README). They leave a `web-e2e-...` account behind, use only the
   invented CV of `tests/fixtures/cv`, and **delete the demo account's CV and preferences**.
+  `sources.spec.ts` adds a feed at `example.com` and deletes it again; it looks that name up but
+  never fetches a feed.
 
 ## The match list
 
@@ -35,12 +37,26 @@ in is refused.
   say how it was made; see [docs/MATCHING.md](../docs/MATCHING.md).
 - **Not every job is listed.** A job with nothing to compare (without an embedding model, one that
   lists no technologies) has no score, and jobs that fail your preferences are hidden unless asked.
-- **Filters** are kept in the address. Filtering by source comes with the sources page.
+- **Filters** (minimum score, source, jobs that fail your preferences) are kept in the address.
 - **Scoring in progress:** the page checks for up to two minutes, then offers to check again.
 - **Apply links** come from job posts, which anyone can write. Only plain web links and single email
   addresses are clickable (`src/lib/matches/links.ts`).
 - The shape of a score's explanation is written by hand in `src/lib/matches/explain.ts`, because
   `openapi.json` only says "an object". Change it together with `app/matching/reasons.py`.
+
+## Jobs and sources
+
+- **Jobs** lists everything collected, with a score or not. Post text comes from the internet, so it
+  is shown as plain text only. "Try again" is offered where reading a post failed; the API also
+  allows it when the model step was skipped, but the list does not say which jobs those are. Salaries
+  have no "per year" or "per hour" there: the endpoint does not send the period.
+- **Sources** are RSS feeds (Telegram is not built). The API refuses unsafe addresses, such as
+  private network ones; the page words that refusal itself.
+- **Deleting a feed** also deletes its jobs and their scores. Pausing keeps them; a paused feed can
+  still be synced by hand.
+- **Sync now** only queues a sync, so the page checks for about a minute. A sync that fails the same
+  way as the one before changes nothing on the source, so the page cannot tell it finished and says
+  "No new result yet".
 
 ## CV, skills and preferences
 

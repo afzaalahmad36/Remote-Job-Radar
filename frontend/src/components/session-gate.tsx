@@ -85,9 +85,15 @@ export function SessionGate({ children }: { children: ReactNode }) {
     <>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <span className="font-semibold">Remote Job Radar</span>
-        <nav aria-label="Main" className="flex gap-4">
+        <nav aria-label="Main" className="flex flex-wrap gap-4">
           <Link className="underline" href="/">
             Matches
+          </Link>
+          <Link className="underline" href="/jobs">
+            Jobs
+          </Link>
+          <Link className="underline" href="/sources">
+            Sources
           </Link>
           <Link className="underline" href="/cv">
             CV

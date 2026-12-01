@@ -17,7 +17,7 @@ and a written explanation. The CV is processed locally and **never reaches a hos
 
 This is a portfolio project, built phase by phase with tests alongside each feature. Phases 1 to 4
 are done (API, auth, ingestion, extraction, CV, embeddings, matching). The web dashboard is being
-built: so far sign-in, the match list, the CV and preferences
+built: sign-in, matches, jobs, sources, the CV and preferences work
 ([what is not built](#what-is-not-built)).
 
 ## How it works
@@ -301,13 +301,14 @@ transaction. A `pg_dump` backup contains the `cvs` table, so keep backups outsid
 1. **Stop stub posts topping the list.** Require a minimum amount of job information before a
    skills-only score can be high (see the note under [Matching](#matching)). That is a new
    `SCORER_VERSION` in a separate PR, with a new protocol, new sheets and new labels.
-2. **Finish the Next.js dashboard** (Phase 6) over the existing API.
+2. **Finish the Next.js dashboard** (Phase 6): a one-command start and screenshots.
 3. **Application tracking and drafts** (Phase 5), template-based or with a local model only.
 
 ## What is not built
 
-- **The rest of the dashboard.** The [web app](frontend/README.md) does sign-in, the ranked
-  matches, the CV and preferences. Sources still go through the API and its Swagger page (Phase 6).
+- **One-command start for the web app.** The [dashboard](frontend/README.md) covers sign-in,
+  matches, jobs, sources, the CV and preferences, but you still start it by hand next to the
+  Compose stack (Phase 6).
 - **Telegram ingestion.** The source type and interface exist; it needs a Telegram application and
   a user session, so it is deferred.
 - **Application drafting and tracking.** No application pipeline, status board or email drafts yet
@@ -327,7 +328,7 @@ transaction. A `pg_dump` backup contains the `cvs` table, so keep backups outsid
 | 3 | Rules-first extraction, optional LLM, budgets, accuracy evaluation | Done (90% target not met) |
 | 4 | CV, embeddings, matching, evaluation, demo | Done (matching evaluation failed) |
 | 5 | Application tracker and email drafts | Planned, after Phase 6 |
-| 6 | Next.js dashboard | Next |
+| 6 | Next.js dashboard | In progress |
 | 7 | Hardening, observability, deployment | Planned |
 
 ## Repository guide
