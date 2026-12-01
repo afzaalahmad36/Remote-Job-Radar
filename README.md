@@ -16,9 +16,13 @@ and a written explanation. The CV is processed locally and **never reaches a hos
 > method and limits are in [Results](#results).
 
 This is a portfolio project, built phase by phase with tests alongside each feature. Phases 1 to 4
-are done (API, auth, ingestion, extraction, CV, embeddings, matching). The web dashboard is being
-built: sign-in, matches, jobs, sources, the CV and preferences work
-([what is not built](#what-is-not-built)).
+and 6 are done (API, auth, ingestion, extraction, CV, embeddings, matching and the web dashboard);
+application tracking is next ([what is not built](#what-is-not-built)).
+
+![One job's score explained in the dashboard: the skills the CV has, the one it is missing, and the filters](docs/demo/07-web-explanation.png)
+
+*One score explained in the dashboard. Invented job and CV; no embedding model, so skills only.
+More in [docs/demo/](docs/demo/).*
 
 ## How it works
 
@@ -52,7 +56,8 @@ flowchart LR
   LLM["LLM client<br/>OFF by default<br/>public post text only"]
   EXT -. "only fields the rules missed" .-> LLM
 
-  USER(["You"]) --> API["FastAPI /api/v1<br/>auth, sources, jobs, CV, matches"]
+  USER(["You"]) --> WEB["Next.js dashboard<br/>keeps the tokens in httpOnly cookies"]
+  WEB --> API["FastAPI /api/v1<br/>auth, sources, jobs, CV, matches"]
   API <--> DB
   API --> SCORE
 
@@ -60,10 +65,11 @@ flowchart LR
   CVIN -. "never: no import, no HTTP client,<br/>no route to the internet" .-x LLM
 
   classDef private fill:#e8f5e9,stroke:#2e7d32,color:#000
-  class API,EMB,SCORE,DB,CVIN private
+  class WEB,API,EMB,SCORE,DB,CVIN private
 ```
 
-Green boxes are the places the CV (masked text, skills, vector) can reach. The crossed dotted line
+Green boxes are the places the CV (masked text, skills, vector) can reach; a file uploaded on the
+dashboard also passes through the web server's memory, before masking, and is not written there. The crossed dotted line
 to the LLM client is enforced by code and tests, not by convention: see [Privacy](#privacy).
 
 ## What it does
@@ -85,6 +91,8 @@ to the LLM client is enforced by code and tests, not by convention: see [Privacy
 - **Matching**: embeddings (`bge-small-en-v1.5` via fastembed, pgvector) plus skill coverage plus
   hard filters give a 0-100 score with an explanation of what matched, what is missing and which
   filter applied. Scores are computed in the background, stored, and only read by the API.
+- **Dashboard**: ranked matches with the reasons, jobs, sources, the CV and preferences. The
+  browser talks only to the Next.js server, never to the API ([frontend/](frontend/README.md)).
 - **Honest evaluation**: both extraction and matching were measured against fixed, written-down
   pass rules, and the results are published even though both missed.
 - **Quality**: about 3,000 tests (unit and integration against a real Postgres, no real network),
@@ -99,13 +107,15 @@ to the LLM client is enforced by code and tests, not by convention: see [Privacy
 | Background work | Celery + Redis (two queues, beat for schedules) |
 | Extraction | Deterministic rules, then an optional LLM over plain `httpx` (Gemini free tier; local Ollama reserved) |
 | Embeddings | fastembed (ONNX, int8) running offline in its own container |
+| Web | Next.js, TypeScript, Tailwind; Vitest and Playwright |
 | Quality | pytest, ruff, mypy strict, pre-commit, GitHub Actions |
 | Run | Docker Compose, `uv` for dependencies |
 
 ## Run it
 
 Requirements: Docker Desktop and Git; the demo seed below also needs [uv](https://docs.astral.sh/uv/).
-No API key is needed. Port 8000 must be free, and port 5434 too for the demo seed.
+No API key is needed, and no Node. Ports 3000 and 8000 must be free, and port 5434 too for the
+demo seed.
 
 **1. Clone and create `.env`.**
 
@@ -119,9 +129,9 @@ cp .env.example .env          # on Windows PowerShell: Copy-Item .env.example .e
 
 - For anything but a local try, set a real `SECRET_KEY` in `.env`; in production the app refuses to
   start with the placeholder.
-- The first build is slow (several minutes): the image bakes in the 66 MB embedding model. To skip
-  the download, set `EMBEDDING_MODEL_DOWNLOAD=0` in the terminal first (bash:
-  `export EMBEDDING_MODEL_DOWNLOAD=0`, PowerShell: `$env:EMBEDDING_MODEL_DOWNLOAD = "0"`); the
+- The first build is slow (several minutes): it downloads the base images and packages, and the
+  Python image bakes in the 66 MB embedding model. To skip the model download, set
+  `EMBEDDING_MODEL_DOWNLOAD=0` in the terminal first (bash: `export EMBEDDING_MODEL_DOWNLOAD=0`, PowerShell: `$env:EMBEDDING_MODEL_DOWNLOAD = "0"`); the
   stack then runs without embeddings.
 - For the demo seed: the seed script runs **on your machine, not inside a container**, and Compose
   publishes no database port, so publish it with a local override file. Create
@@ -141,8 +151,9 @@ services:
 docker compose up --build -d --wait
 ```
 
-The API is on <http://localhost:8000>, with interactive docs at <http://localhost:8000/docs>. To
-follow the logs: `docker compose logs -f`.
+The **dashboard** is on <http://127.0.0.1:3000>. Type `127.0.0.1`, not `localhost`: pages load
+there too, but signing in is refused. The API is on <http://localhost:8000>, with interactive docs
+at <http://localhost:8000/docs>. To follow the logs: `docker compose logs -f`.
 
 **Embeddings and the LLM are off by default** (`EMBEDDING_PROVIDER=none`, `LLM_PROVIDER=none`,
 `LLM_EXTRACTION_ENABLED=false`): the pipeline then runs on rules and skill overlap only. To turn the
@@ -169,8 +180,12 @@ export DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5434/jobrad
 uv run python -m scripts.seed_demo     # prints the demo login ONCE (a random password)
 ```
 
-If port 5434 is taken, change it in the override file and in `DATABASE_URL`. Then follow the
-PowerShell walkthrough in [docs/API_EXAMPLES.md](docs/API_EXAMPLES.md).
+If port 5434 is taken, change it in the override file and in `DATABASE_URL`.
+
+Then sign in on the dashboard with that login and, on the **CV** page, upload the invented CV
+`tests/fixtures/cv/alex_example.txt`. The matches appear after a few seconds. The same through the
+API alone: the PowerShell walkthrough in [docs/API_EXAMPLES.md](docs/API_EXAMPLES.md). Without the
+seed you can register on the dashboard and add your own RSS feed.
 
 The seed script writes only to a database named `jobradar` on this machine, refuses
 `ENV=production` and makes no network or provider request. `--demo-password` gives a fixed,
@@ -301,17 +316,14 @@ transaction. A `pg_dump` backup contains the `cvs` table, so keep backups outsid
 1. **Stop stub posts topping the list.** Require a minimum amount of job information before a
    skills-only score can be high (see the note under [Matching](#matching)). That is a new
    `SCORER_VERSION` in a separate PR, with a new protocol, new sheets and new labels.
-2. **Finish the Next.js dashboard** (Phase 6): a one-command start and screenshots.
-3. **Application tracking and drafts** (Phase 5), template-based or with a local model only.
+2. **Application tracking and drafts** (Phase 5), with a board in the dashboard; drafts
+   template-based or from a local model only.
 
 ## What is not built
 
-- **One-command start for the web app.** The [dashboard](frontend/README.md) covers sign-in,
-  matches, jobs, sources, the CV and preferences, but you still start it by hand next to the
-  Compose stack (Phase 6).
 - **Telegram ingestion.** The source type and interface exist; it needs a Telegram application and
   a user session, so it is deferred.
-- **Application drafting and tracking.** No application pipeline, status board or email drafts yet
+- **Application drafting and tracking.** No application pipeline, kanban board or email drafts yet
   (Phase 5). The app will never send email by itself; a draft will be a template or a local model,
   never a hosted one.
 - **Deployment.** Docker Compose only; no hosted demo (Phase 7). The upload rate limiter is
@@ -327,8 +339,8 @@ transaction. A `pg_dump` backup contains the `cvs` table, so keep backups outsid
 | 2 | Auth, sources, RSS ingestion with dedupe | Done (Telegram deferred) |
 | 3 | Rules-first extraction, optional LLM, budgets, accuracy evaluation | Done (90% target not met) |
 | 4 | CV, embeddings, matching, evaluation, demo | Done (matching evaluation failed) |
-| 5 | Application tracker and email drafts | Planned, after Phase 6 |
-| 6 | Next.js dashboard | In progress |
+| 5 | Application tracker, its board in the dashboard, and email drafts | Next |
+| 6 | Next.js dashboard | Done |
 | 7 | Hardening, observability, deployment | Planned |
 
 ## Repository guide
