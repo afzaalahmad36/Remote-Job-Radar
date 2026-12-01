@@ -1,0 +1,95 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+
+import { SourceCard } from "@/components/source-card";
+import { SourceForm } from "@/components/source-form";
+import type { components } from "@/lib/api/schema";
+import { callOurApi } from "@/lib/browser-api";
+import { messageFor } from "@/lib/messages";
+import type { Source } from "@/lib/sources";
+
+type SourcePage = components["schemas"]["Page_SourceRead_"];
+type State = { sources: Source[]; total: number } | { problem: string } | null;
+
+// The API's largest page. Nobody is expected to follow more feeds than this.
+const LIMIT = 100;
+
+export function SourcesPanel() {
+  const router = useRouter();
+  const [state, setState] = useState<State>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    callOurApi<SourcePage>(`/api/v1/sources?limit=${LIMIT}`, { signal: controller.signal })
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (result.kind === "signed_out") router.replace(result.signIn);
+        else if (result.kind === "error") setState({ problem: messageFor(result.code) });
+        else setState({ sources: result.data.items, total: result.data.total });
+      })
+      .catch(() => undefined); // only an abort throws
+    return () => controller.abort();
+  }, [router, attempt]);
+
+  /** Change the list, if there is one. */
+  const update = useCallback((change: (sources: Source[]) => Source[]) => {
+    setState((now) => {
+      if (!now || !("sources" in now)) return now;
+      const sources = change(now.sources);
+      return { sources, total: now.total + sources.length - now.sources.length };
+    });
+  }, []);
+  const replace = useCallback(
+    (changed: Source) =>
+      update((sources) => sources.map((s) => (s.id === changed.id ? changed : s))),
+    [update],
+  );
+
+  if (!state) return <p role="status">Loading…</p>;
+  if ("problem" in state) {
+    return (
+      <>
+        <p role="alert">{state.problem}</p>
+        <button
+          type="button"
+          className="mt-3 underline"
+          onClick={() => {
+            setState(null);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          Try again
+        </button>
+      </>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      {state.sources.length === 0 ? (
+        <p>No feeds yet.</p>
+      ) : (
+        <ul className="space-y-4">
+          {state.sources.map((source) => (
+            <li key={source.id}>
+              <SourceCard
+                source={source}
+                onChange={replace}
+                onDeleted={(id) => update((sources) => sources.filter((s) => s.id !== id))}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {state.total > state.sources.length && (
+        <p className="text-sm">
+          Showing {state.sources.length} of {state.total} feeds.
+        </p>
+      )}
+      <SourceForm onAdded={(added) => update((sources) => [...sources, added])} />
+    </div>
+  );
+}
