@@ -87,7 +87,8 @@ export function SourceSync({
       <button type="button" className="underline disabled:opacity-60" disabled={busy} onClick={sync}>
         Sync now
       </button>
-      <span role="status" className="basis-full text-sm">
+      {/* Always there, so that a screen reader hears it change; it takes no room while empty. */}
+      <span role="status" className={state.step === "idle" ? "sr-only" : "basis-full text-sm"}>
         {busy && "Syncing…"}
         {state.step === "done" && (
           <>

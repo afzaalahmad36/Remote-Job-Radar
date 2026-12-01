@@ -9,7 +9,7 @@ export const JOBS_PER_PAGE = 20;
 
 export const EXTRACTION: Record<Job["extraction_status"], string> = {
   pending: "Not processed yet",
-  extracted: "Read",
+  extracted: "Details extracted",
   extraction_failed: "Could not read this post",
   not_a_job: "Not a job post",
 };

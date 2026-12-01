@@ -72,7 +72,7 @@ describe("JobList", () => {
         "Example Co · Remote · Senior · USD from 90,000 · Posted 5 Nov 2026 · From Example feed",
       ),
     ).toBeDefined();
-    expect(card.getByText("Read")).toBeDefined();
+    expect(card.getByText("Details extracted")).toBeDefined();
     expect(card.getByRole("link").getAttribute("href")).toBe("https://example.com/apply");
     expect(card.queryByRole("button", { name: "Try again" })).toBeNull();
   });
