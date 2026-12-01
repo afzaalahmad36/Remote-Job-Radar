@@ -1,7 +1,7 @@
 # Web dashboard (Phase 6)
 
-Next.js (App Router), TypeScript and Tailwind. So far: register, sign in, sign out and the list of
-ranked matches. The browser never calls the API; the Next.js server does.
+Next.js (App Router), TypeScript and Tailwind. So far: register, sign in, sign out, the list of
+ranked matches, the CV page and preferences. The browser never calls the API; the Next.js server does.
 
 Needs Node 24 (`.nvmrc`). Commands, from this folder:
 
@@ -24,15 +24,12 @@ in is refused.
 - `smoke.spec.ts`: pages load, with no backend at all.
 - `session.spec.ts`: sessions in the production build, against the stand-in `stub-api.mjs`. One
   test waits 31 seconds on purpose.
-- `stack.spec.ts` and `matches.spec.ts`: against a real stack (API, worker and database). They run
-  only when `E2E_API_URL` is set and the demo account was seeded with `--demo-password` (see the
-  root README). They leave a `web-e2e-...` account behind, and give the demo account the invented
-  CV of `tests/fixtures/cv`.
+- `stack.spec.ts`, `matches.spec.ts` and `profile.spec.ts`: against a real stack (API, worker and
+  database). They run only when `E2E_API_URL` is set and the demo account was seeded with
+  `--demo-password` (see the root README). They leave a `web-e2e-...` account behind, use only the
+  invented CV of `tests/fixtures/cv`, and **delete the demo account's CV and preferences**.
 
 ## The match list
-
-The CV page is not built yet, so upload a CV through the API first
-([docs/API_EXAMPLES.md](../docs/API_EXAMPLES.md)).
 
 - **Score:** a rank for your CV, not a probability. The warnings under it (such as "Skills only")
   say how it was made; see [docs/MATCHING.md](../docs/MATCHING.md).
@@ -44,6 +41,22 @@ The CV page is not built yet, so upload a CV through the API first
   addresses are clickable (`src/lib/matches/links.ts`).
 - The shape of a score's explanation is written by hand in `src/lib/matches/explain.ts`, because
   `openapi.json` only says "an object". Change it together with `app/matching/reasons.py`.
+
+## CV, skills and preferences
+
+A CV and preferences are personal data. The web app keeps them only in the page's memory: never in
+browser storage, the address or a log.
+
+- **Upload:** the file's bytes are the request body, so its name is never sent. The web server reads
+  it into memory with a byte count and never writes it to disk.
+- **Limit:** 2 MB, set both in the API (`CV_MAX_FILE_BYTES`) and in `src/lib/server/allowlist.ts`.
+  Change them together.
+- **Error messages:** for a failed upload, and only then, the API's own message is shown. The API
+  picks it from fixed phrases that never quote the file.
+- **What is stored:** the page shows the saved text, with emails, phone numbers and links already
+  hidden by the API. Names stay.
+- **Replacing a CV** discards edited skills. Replacing and deleting take a second click.
+- **Leaving a page** discards edits that were not saved, without asking.
 
 ## How sign-in works
 

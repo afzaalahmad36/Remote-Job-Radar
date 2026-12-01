@@ -26,13 +26,20 @@ export function jsonText(
   return withCookies(new NextResponse(text, { status, headers }), cookies);
 }
 
-/** `{ code }` only: the page picks its own words, and nothing the API wrote reaches it. */
+const MAX_MESSAGE_CHARS = 200;
+
+/**
+ * `{ code }`: the page picks its own words. `message` is the one exception, for errors whose text
+ * the API picks from fixed phrases (see `apiMessages` in `allowlist.ts`).
+ */
 export function failure(
   status: number,
   code: string,
   cookies: readonly SessionCookie[] = [],
+  message?: string,
 ): NextResponse {
-  return withCookies(NextResponse.json({ code }, { status }), cookies);
+  const body = { code, message: message?.slice(0, MAX_MESSAGE_CHARS) };
+  return withCookies(NextResponse.json(body, { status }), cookies);
 }
 
 const PASSED_ON: Record<number, string> = {

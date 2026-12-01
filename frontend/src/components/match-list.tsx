@@ -18,8 +18,10 @@ function Empty({ page, filters }: { page: MatchPage; filters: Filters }) {
   if (page.scoring.state === "no_cv") {
     return (
       <p>
-        Upload a CV to see matches. The CV page arrives in a later step; until then, use the API
-        (see <code>docs/API_EXAMPLES.md</code>).
+        <Link className="underline" href="/cv">
+          Upload a CV
+        </Link>{" "}
+        to see matches.
       </p>
     );
   }

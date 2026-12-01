@@ -13,8 +13,12 @@ export type BodyResult =
 
 const refused = (status: number): BodyResult => ({ ok: false, status, code: "bad_request" });
 
-/** The body as text, or null if it is longer than the limit. Counted while it arrives. */
-async function readLimited(request: Request): Promise<string | null> {
+/** The body, or null if it is longer than the limit. Kept in memory, counted while it arrives. */
+export async function readLimited(
+  request: Request,
+  maxBytes: number,
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (Number(request.headers.get("content-length")) > maxBytes) return null; // no need to read
   const chunks: Uint8Array[] = [];
   let size = 0;
   // A `Content-Length` header can be missing or wrong, so the bytes themselves are counted.
@@ -23,25 +27,35 @@ async function readLimited(request: Request): Promise<string | null> {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_BODY_BYTES) {
+    if (size > maxBytes) {
       await reader.cancel();
       return null;
     }
     chunks.push(value);
   }
-  return Buffer.concat(chunks).toString("utf-8");
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
+}
+
+/** The media type of the request, without parameters such as the charset. */
+export function mediaType(request: Request): string {
+  return request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
 }
 
 /** Email and password from a JSON body. The API checks their format and length. */
 export async function readCredentials(request: Request): Promise<BodyResult> {
   // Also a second CSRF barrier: another site's plain form cannot send this content type.
-  const type = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
-  if (type !== "application/json") return refused(415);
-  const text = await readLimited(request);
-  if (text === null) return refused(413);
+  if (mediaType(request) !== "application/json") return refused(415);
+  const bytes = await readLimited(request, MAX_BODY_BYTES);
+  if (bytes === null) return refused(413);
   let body: unknown;
   try {
-    body = JSON.parse(text);
+    body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return refused(400);
   }

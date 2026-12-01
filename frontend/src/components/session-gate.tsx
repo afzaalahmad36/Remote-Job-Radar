@@ -2,6 +2,7 @@
 
 // Everything signed-in sits inside this. It is not what protects the data (the `/api` routes do):
 // it only sends a visitor without a session to the sign-in page.
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 
@@ -84,6 +85,17 @@ export function SessionGate({ children }: { children: ReactNode }) {
     <>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <span className="font-semibold">Remote Job Radar</span>
+        <nav aria-label="Main" className="flex gap-4">
+          <Link className="underline" href="/">
+            Matches
+          </Link>
+          <Link className="underline" href="/cv">
+            CV
+          </Link>
+          <Link className="underline" href="/preferences">
+            Preferences
+          </Link>
+        </nav>
         <span className="flex items-center gap-3">
           <span className="break-all">{state.user.email}</span>
           <button type="button" onClick={signOut} className="underline">
