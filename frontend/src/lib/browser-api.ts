@@ -8,7 +8,7 @@ export type ApiResult<T> =
   | { kind: "error"; code: string | null; message?: string };
 
 interface Init {
-  method?: "GET" | "POST" | "PUT" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   signal?: AbortSignal;
   body?: BodyInit;
   contentType?: string;

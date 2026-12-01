@@ -24,6 +24,14 @@ describe("forwardPath", () => {
       "PUT /api/v1/cv/skills",
       "GET /api/v1/preferences",
       "PUT /api/v1/preferences",
+      "GET /api/v1/sources",
+      "POST /api/v1/sources",
+      "GET /api/v1/sources/{source_id}",
+      "PATCH /api/v1/sources/{source_id}",
+      "DELETE /api/v1/sources/{source_id}",
+      "POST /api/v1/sources/{source_id}/sync",
+      "GET /api/v1/jobs",
+      "POST /api/v1/jobs/{job_id}/extract",
     ]);
     expect(forwardPath("GET", ["users", "me"])).toBe("/api/v1/users/me");
     expect(forwardPath("GET", ["matches"])).toBe("/api/v1/matches");
@@ -47,7 +55,13 @@ describe("forwardPath", () => {
     ["DELETE", ["matches", ID]],
     ["POST", ["matches", ID]],
     ["GET", ["matches", "rescore"]],
-    ["GET", ["jobs"]],
+    ["PUT", ["sources", ID]],
+    ["PATCH", ["sources"]],
+    ["DELETE", ["sources"]],
+    ["GET", ["sources", ID, "sync"]],
+    ["DELETE", ["jobs", ID]],
+    ["GET", ["jobs", ID]],
+    ["GET", ["health"]],
   ])("refuses %s %j", (method, segments) => {
     expect(forwardPath(method, segments)).toBeNull();
   });
@@ -75,8 +89,21 @@ describe("forwardPath", () => {
   });
 });
 
+describe("source and job paths", () => {
+  it("take an id only as a UUID", () => {
+    expect(forwardPath("PATCH", ["sources", ID])).toBe(`/api/v1/sources/${ID}`);
+    expect(forwardPath("POST", ["sources", ID, "sync"])).toBe(`/api/v1/sources/${ID}/sync`);
+    expect(forwardPath("POST", ["jobs", ID, "extract"])).toBe(`/api/v1/jobs/${ID}/extract`);
+    for (const bad of ["..", "1", `${ID}x`]) {
+      expect(forwardPath("DELETE", ["sources", bad])).toBeNull();
+      expect(forwardPath("POST", ["sources", bad, "sync"])).toBeNull();
+      expect(forwardPath("POST", ["jobs", bad, "extract"])).toBeNull();
+    }
+  });
+});
+
 describe("request bodies", () => {
-  it("are taken by exactly the three PUTs, with these limits", () => {
+  it("are taken by exactly these calls, with these limits", () => {
     const taking = FORWARD_RULES.filter((rule) => rule.body).map(
       (rule) => `${rule.method} ${rule.path} ${rule.body!.maxBytes}`,
     );
@@ -85,6 +112,8 @@ describe("request bodies", () => {
       "PUT /api/v1/cv 2097152",
       "PUT /api/v1/cv/skills 32768",
       "PUT /api/v1/preferences 32768",
+      "POST /api/v1/sources 32768",
+      "PATCH /api/v1/sources/{source_id} 32768",
     ]);
   });
 
@@ -105,8 +134,9 @@ describe("forwarded query", () => {
   it("passes on the listed parameters only", () => {
     const search = query("min_score=60&limit=20&offset=40&include_filtered=true&source_id=x&a=1");
 
+
     expect(forwardPath("GET", ["matches"], search)).toBe(
-      "/api/v1/matches?limit=20&offset=40&min_score=60&include_filtered=true",
+      "/api/v1/matches?limit=20&offset=40&min_score=60&include_filtered=true&source_id=x",
     );
   });
 

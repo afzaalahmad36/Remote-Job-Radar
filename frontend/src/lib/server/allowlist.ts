@@ -36,7 +36,7 @@ export const FORWARD_RULES: readonly ForwardRule[] = [
   {
     method: "GET",
     path: "/api/v1/matches",
-    query: ["limit", "offset", "min_score", "include_filtered"],
+    query: ["limit", "offset", "min_score", "include_filtered", "source_id"],
   },
   { method: "GET", path: "/api/v1/matches/status" },
   { method: "GET", path: "/api/v1/matches/{job_id}" },
@@ -48,6 +48,14 @@ export const FORWARD_RULES: readonly ForwardRule[] = [
   { method: "PUT", path: "/api/v1/cv/skills", body: JSON_BODY },
   { method: "GET", path: "/api/v1/preferences" },
   { method: "PUT", path: "/api/v1/preferences", body: JSON_BODY },
+  { method: "GET", path: "/api/v1/sources", query: ["limit", "offset"] },
+  { method: "POST", path: "/api/v1/sources", body: JSON_BODY },
+  { method: "GET", path: "/api/v1/sources/{source_id}" },
+  { method: "PATCH", path: "/api/v1/sources/{source_id}", body: JSON_BODY },
+  { method: "DELETE", path: "/api/v1/sources/{source_id}" },
+  { method: "POST", path: "/api/v1/sources/{source_id}/sync" },
+  { method: "GET", path: "/api/v1/jobs", query: ["limit", "offset", "source_id"] },
+  { method: "POST", path: "/api/v1/jobs/{job_id}/extract" },
 ];
 
 // Every path parameter of this API is a UUID.

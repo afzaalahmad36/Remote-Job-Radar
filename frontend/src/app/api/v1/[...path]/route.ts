@@ -18,7 +18,7 @@ import { callAsUser } from "@/lib/server/session";
 export const dynamic = "force-dynamic";
 
 type Context = { params: Promise<{ path: string[] }> };
-type Method = "GET" | "POST" | "PUT" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 interface Payload {
   body: Uint8Array<ArrayBuffer>;
@@ -82,5 +82,7 @@ async function forward(
 export const GET = (request: NextRequest, context: Context) => forward("GET", request, context);
 export const POST = (request: NextRequest, context: Context) => forward("POST", request, context);
 export const PUT = (request: NextRequest, context: Context) => forward("PUT", request, context);
+export const PATCH = (request: NextRequest, context: Context) =>
+  forward("PATCH", request, context);
 export const DELETE = (request: NextRequest, context: Context) =>
   forward("DELETE", request, context);

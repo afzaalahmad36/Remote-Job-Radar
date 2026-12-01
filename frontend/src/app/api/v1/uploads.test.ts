@@ -4,7 +4,7 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DELETE, PUT } from "./[...path]/route";
+import { DELETE, PATCH, POST, PUT } from "./[...path]/route";
 
 const ORIGIN = "http://127.0.0.1:3000";
 const SESSION = "rjr_access=access-1; rjr_refresh=refresh-1";
@@ -166,6 +166,48 @@ describe("uploading a CV", () => {
 
     expect(await response.text()).not.toContain(SECRET);
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe("adding and changing a source", () => {
+  const ID = "3f2b8c1e-9a4d-4e6f-8b2a-1c5d7e9f0a3b";
+  const call = (handler: typeof PATCH, method: string, path: string[], headers = {}) => {
+    const request = new NextRequest(`${ORIGIN}/api/v1/${path.join("/")}`, {
+      method,
+      headers: { origin: ORIGIN, cookie: SESSION, "content-type": "application/json", ...headers },
+      body: '{"is_active":false}',
+    });
+    return handler(request, { params: Promise.resolve({ path }) });
+  };
+
+  it.each([
+    ["POST", POST, ["sources"]],
+    ["PATCH", PATCH, ["sources", ID]],
+  ])("passes a %s with its body on", async (method, handler, path) => {
+    const response = await call(handler, method, path);
+
+    expect(response.status).toBe(200);
+    expect(sent()).toEqual({ text: '{"is_active":false}', type: "application/json", method });
+  });
+
+  it("refuses a PATCH from another origin", async () => {
+    const response = await call(PATCH, "PATCH", ["sources", ID], { origin: "https://x.example" });
+
+    expect(response.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [409, 409, "conflict"],
+    [422, 422, "invalid_input"],
+    [429, 429, "rate_limited"],
+  ])("turns the API's %i into %i %s, without its text", async (upstream, status, code) => {
+    fetchMock.mockResolvedValue(json(upstream, { code: "x", detail: "words from the API" }));
+
+    const response = await call(POST, "POST", ["sources"]);
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ code });
   });
 });
 

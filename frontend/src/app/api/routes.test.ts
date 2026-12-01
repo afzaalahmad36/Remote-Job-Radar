@@ -230,7 +230,7 @@ describe("forwarding", () => {
 
   it("passes on the allowed query parameters only", async () => {
     api({ matches: () => json(200, { items: [] }) });
-    const request = new NextRequest(`${ORIGIN}/api/v1/matches?limit=20&min_score=60&source_id=x`, {
+    const request = new NextRequest(`${ORIGIN}/api/v1/matches?limit=20&min_score=60&user_id=x`, {
       headers: { cookie: SESSION },
     });
 
@@ -282,7 +282,7 @@ describe("forwarding", () => {
   });
 
   it("answers 404 for a path that is not on the list", async () => {
-    for (const path of [["jobs"], ["auth", "refresh"], ["users", "me", ".."]]) {
+    for (const path of [["health"], ["auth", "refresh"], ["users", "me", ".."]]) {
       expect((await me(SESSION, path)).status).toBe(404);
     }
     expect(fetchMock).not.toHaveBeenCalled();
