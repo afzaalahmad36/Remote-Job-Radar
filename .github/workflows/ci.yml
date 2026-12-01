@@ -141,7 +141,8 @@ jobs:
           enable-cache: true
 
       # The image is built with the Dockerfile's defaults (no model weights), then Compose uses it
-      # as it is (`--no-build`). `.env` is a throwaway copy of the example. The database port is
+      # as it is (`--no-build`). The services are named because `web` must not start yet: the
+      # browser tests run their own web server on its port. `.env` is a throwaway copy of the example. The database port is
       # published for the seed script, which runs on the runner. LLM_PROVIDER and
       # EMBEDDING_PROVIDER stay `none`.
       - name: Start the stack
@@ -149,7 +150,7 @@ jobs:
           cp .env.example .env
           printf 'services:\n  db:\n    ports:\n      - "127.0.0.1:5434:5432"\n' > docker-compose.override.yml
           docker build --tag remote-job-radar:dev .
-          docker compose up --no-build -d --wait --wait-timeout 300
+          docker compose up --no-build -d --wait --wait-timeout 300 db redis api worker worker-embed beat
 
       - name: Seed the demo account
         env:
@@ -179,6 +180,17 @@ jobs:
         env:
           E2E_API_URL: http://127.0.0.1:8000
         run: npm run e2e
+
+      # The web app as `docker compose up` runs it: its image, and a sign-in through it with the
+      # public demo password. `build web` builds this one image only.
+      - name: The web app in its container
+        run: |
+          docker compose build web
+          docker compose up --no-build -d --wait --wait-timeout 120 web
+          site=http://127.0.0.1:3000
+          curl -fsS -o /dev/null "$site/login"
+          curl -fsS -o /dev/null -c cookies.txt -H "Origin: $site" -H 'Content-Type: application/json'             -d '{"email":"demo@example.com","password":"demo-password-local-only"}' "$site/api/auth/login"
+          curl -fsS -b cookies.txt "$site/api/v1/users/me" | grep -q 'demo@example.com'
 
       - name: Stack logs (only if something failed; the data is invented)
         if: failure()

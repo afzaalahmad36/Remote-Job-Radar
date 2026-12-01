@@ -24,13 +24,46 @@ def services(compose: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def test_the_stack_has_exactly_these_services(services: dict[str, Any]) -> None:
-    assert set(services) == {"db", "redis", "api", "worker", "worker-embed", "beat"}
+    assert set(services) == {"db", "redis", "api", "worker", "worker-embed", "beat", "web"}
 
 
-def test_only_the_api_publishes_a_port_and_only_on_localhost(services: dict[str, Any]) -> None:
+def test_only_the_api_and_web_publish_a_port_and_only_on_localhost(
+    services: dict[str, Any],
+) -> None:
     published = {name: service["ports"] for name, service in services.items() if "ports" in service}
 
-    assert published == {"api": ["127.0.0.1:8000:8000"]}
+    assert published == {"api": ["127.0.0.1:8000:8000"], "web": ["127.0.0.1:3000:3000"]}
+
+
+def test_the_web_app_gets_its_two_addresses_and_no_secret(services: dict[str, Any]) -> None:
+    web = services["web"]
+
+    assert "env_file" not in web  # .env holds SECRET_KEY and API keys
+    assert web["environment"] == {
+        "APP_ORIGIN": "http://127.0.0.1:3000",  # the published address, or sign-in is refused
+        "API_INTERNAL_URL": "http://api:8000",
+    }
+    assert "volumes" not in web
+
+
+def test_the_web_app_has_its_own_image_and_waits_for_the_api(services: dict[str, Any]) -> None:
+    web = services["web"]
+
+    assert web["build"] == {"context": "./frontend"}
+    assert web["image"] != services["api"]["image"]
+    assert web["depends_on"] == {"api": {"condition": "service_healthy"}}
+    assert "/login" in " ".join(web["healthcheck"]["test"])
+
+
+def test_ci_builds_only_the_web_image_through_compose() -> None:
+    """Compose builds the Python image with the model download on, which CI must never do."""
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    commands = [line.strip() for line in workflow.splitlines() if "docker compose" in line]
+
+    assert [c for c in commands if " build" in c and "--no-build" not in c] == [
+        "docker compose build web"
+    ]
+    assert all("--no-build" in c for c in commands if " up " in c)
 
 
 def test_nothing_sets_a_container_name(services: dict[str, Any], compose: dict[str, Any]) -> None:
