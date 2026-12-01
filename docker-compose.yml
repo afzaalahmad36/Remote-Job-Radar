@@ -49,7 +49,7 @@ services:
     # No `ports:`, for the same reason (6379 is commonly taken on the host).
 
   # The only service that runs migrations (the image's default command: `alembic upgrade head`,
-  # then uvicorn) and the only one that publishes a port.
+  # then uvicorn). Only it and `web` publish a port.
   api:
     <<: *app
     ports:
@@ -177,6 +177,35 @@ services:
       timeout: 20s
       retries: 3
       start_period: 30s
+
+  # The dashboard, on http://127.0.0.1:3000. Its server calls the api over the Compose network;
+  # the browser talks only to it. Its own image (frontend/Dockerfile).
+  web:
+    build:
+      context: ./frontend
+    image: remote-job-radar-web:dev
+    # No `env_file`, on purpose: .env holds SECRET_KEY and API keys, and the web app needs none.
+    environment:
+      # The one address the site is opened at: changes from any other are refused, localhost
+      # included. Keep it equal to the published port.
+      APP_ORIGIN: http://127.0.0.1:3000
+      API_INTERNAL_URL: http://api:8000
+    ports:
+      - "127.0.0.1:3000:3000" # reachable from this machine only, not from the network
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      # No curl in the slim image either; Node asks for the sign-in page, which needs no api.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 networks:
   # No gateway to the outside: containers attached only to this network cannot reach the internet

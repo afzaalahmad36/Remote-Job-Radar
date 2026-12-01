@@ -3,7 +3,19 @@
 Next.js (App Router), TypeScript and Tailwind. Register, sign in, sign out, the list of ranked
 matches, jobs, sources, the CV page and preferences. The browser never calls the API; the Next.js server does.
 
-Needs Node 24 (`.nvmrc`). Commands, from this folder:
+## Run it with Docker
+
+`docker compose up --build`, from the repository root, runs it with everything else on
+<http://127.0.0.1:3000>; see the root README. No Node is needed for that.
+
+- The image ([Dockerfile](Dockerfile)) runs Next.js's standalone server as a non-root user.
+- The `web` service gets only `APP_ORIGIN` and `API_INTERNAL_URL`, written in `docker-compose.yml`,
+  and never the `.env` file. To publish another address, change the port and `APP_ORIGIN` together.
+
+## Develop
+
+Needs Node 24 (`.nvmrc`). `npm run dev` and `npm run e2e` use port 3000, so stop the container
+first (`docker compose stop web`). Commands, from this folder:
 
 ```bash
 npm ci                            # exact versions from the lockfile

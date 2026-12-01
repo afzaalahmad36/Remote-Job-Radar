@@ -12,7 +12,35 @@ of `tests/fixtures/demo/demo_jobs.json` and the invented persona Alex
 
 Files are added only after the review checklist below has been done on each one.
 
-## Shot list
+## Web app screenshots
+
+`06` to `08` are made by a script, `frontend/e2e/screenshots.spec.ts` (taken 2026-12-01 with the
+default settings: no embedding model, so every score is skills only). They show the page alone.
+
+| File | What it shows |
+|---|---|
+| `06-web-matches.png` | The top of the match list, as it comes. The 100s are on posts that list few technologies, all of them on Alex's CV (see the root README, "Matching") |
+| `07-web-explanation.png` | One score explained: the best match that is missing a skill |
+| `08-web-sources.png` | The sources page with the demo feed |
+
+There is no picture of the CV page: `scripts/check_no_cv_files.py` rejects a CV-named file that is
+not code outside `tests/fixtures/cv`, and no exception was made for a screenshot.
+
+To take them again, use a throwaway database with the demo seeded as in the root README, but with
+the fixed public password (`uv run python -m scripts.seed_demo --reset --demo-password`). The
+script replaces the demo account's CV. Port 3000 must be free, so stop the `web` container
+(`docker compose stop web`). Then, in `frontend/` (PowerShell):
+
+```powershell
+npm run build
+$env:E2E_API_URL = "http://127.0.0.1:8000"
+$env:E2E_SCREENSHOTS = "1"
+npx playwright test screenshots
+```
+
+Go through the review checklist below for each picture before committing it.
+
+## Shot list (API and terminal)
 
 Take these with the stack running (`docker compose up`), the demo seeded
 (`uv run python -m scripts.seed_demo`) and Alex's CV uploaded as in the walkthrough in

@@ -68,3 +68,14 @@ requirement (this file grows with the project). Items that are already automatic
 - [ ] The auth, sync and CV-upload rate limiters and the 2-PDF slot limit live in the API process:
       run one API process, or divide the limits by the number of processes.
 - [ ] PDF reading memory cap (`CV_PDF_MEMORY_LIMIT_MB`) is enforced on Linux only.
+
+## 5. Web app (`frontend/`)
+
+- [ ] `APP_ORIGIN` is the one public `https://` address (Compose sets the local one). It decides
+      which requests may change anything, and https turns on `Secure` cookies.
+- [ ] `API_INTERNAL_URL` reaches the API over a private network. The web app needs no secret: do
+      not give it the API's.
+- [ ] **One web server process only**: the shared token refresh lives in its memory. Not suitable
+      for serverless hosting as it is.
+- [ ] No `Strict-Transport-Security` header is sent yet: add it with the public https address.
+- [ ] All web users reach the API from the web server's address, so they share one auth rate limit.

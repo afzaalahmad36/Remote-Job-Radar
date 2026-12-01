@@ -1,0 +1,13 @@
+# Never send local settings into the build
+.env
+.env.*
+
+# Made again inside the image, or not needed in it
+node_modules
+.next
+out
+e2e
+test-results
+playwright-report
+*.tsbuildinfo
+next-env.d.ts
