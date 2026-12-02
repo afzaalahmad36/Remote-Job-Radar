@@ -68,8 +68,8 @@ async def track(
         ("DELETE", f"/{uuid.uuid4()}"),
     ],
 )
-async def test_every_endpoint_needs_a_login(client: AsyncClient, method: str, path: str) -> None:
-    response = await client.request(method, f"{APPLICATIONS}{path}")
+async def test_every_endpoint_needs_a_login(db_client: AsyncClient, method: str, path: str) -> None:
+    response = await db_client.request(method, f"{APPLICATIONS}{path}")
 
     assert response.status_code == 401
     assert response.json()["code"] == "authentication_failed"
