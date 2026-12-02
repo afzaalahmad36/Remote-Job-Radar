@@ -706,6 +706,9 @@ export interface components {
         };
         /** JobRead */
         JobRead: {
+            /** Application Id */
+            application_id?: string | null;
+            application_status?: components["schemas"]["ApplicationStatus"] | null;
             /** Apply Email */
             apply_email: string | null;
             /** Apply Url */
@@ -827,6 +830,9 @@ export interface components {
          * @description One ranked job.
          */
         MatchOut: {
+            /** Application Id */
+            application_id?: string | null;
+            application_status?: components["schemas"]["ApplicationStatus"] | null;
             /** Filters Failed */
             filters_failed: boolean;
             job: components["schemas"]["MatchJobOut"];

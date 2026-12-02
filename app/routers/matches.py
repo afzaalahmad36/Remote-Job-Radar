@@ -18,7 +18,7 @@ from app.schemas.match import (
     RescoreAcceptedOut,
     ScoringOut,
 )
-from app.services import match_query_service
+from app.services import application_service, match_query_service
 from app.services.match_status_service import ScoringView
 
 # Every endpoint takes CurrentUserDep, so all of them answer 401 without a valid access token.
@@ -60,6 +60,9 @@ async def list_matches(
         limit=page.limit,
         offset=page.offset,
     )
+    tracked = await application_service.tracking_for_jobs(
+        session, user.id, [job.id for _, job in data.rows]
+    )
     return MatchPage(
         items=[
             MatchOut(
@@ -70,6 +73,8 @@ async def list_matches(
                 scorer_version=match.scorer_version,
                 updated_at=match.updated_at,
                 note_codes=match_query_service.note_codes(match),
+                application_id=tracked[job.id].application_id if job.id in tracked else None,
+                application_status=tracked[job.id].status if job.id in tracked else None,
             )
             for match, job in data.rows
         ],

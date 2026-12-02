@@ -12,6 +12,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from app.matching.reasons import Note
+from app.models.application import ApplicationStatus
 from app.models.job import RemotePolicy, SalaryPeriod, Seniority
 from app.schemas.pagination import Page
 from app.services.match_query_service import RescoreOutcome
@@ -63,6 +64,9 @@ class MatchOut(BaseModel):
     # warn without asking for each detail. None: the stored explanation cannot be read by this
     # version, which is not the same as "nothing to warn about" ([]).
     note_codes: list[Note] | None
+    # Set when the user tracks this job (see /applications); null otherwise. Ids and a status only.
+    application_id: uuid.UUID | None = None
+    application_status: ApplicationStatus | None = None
 
 
 class MatchPage(Page[MatchOut]):
