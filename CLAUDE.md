@@ -89,6 +89,8 @@ job-radar/
 │   │   ├── pdf_text.py         # runs the worker with a hard timeout and kills it; page/char caps; fixed failure codes
 │   │   ├── skills.py           # CV skills: the stack dictionary scan without the job-post caps; cleans the user's edited list
 │   │   └── suggestions.py      # years of experience and seniority guesses, each with its kind of match; shown, never scored
+│   ├── drafts/
+│   │   └── email.py            # the application email as a pure template: facts in, subject/body/mailto out; no LLM, no I/O
 │   ├── llm/
 │   │   ├── base.py             # provider-neutral types, errors, the LLMClient interface
 │   │   ├── client.py           # build_client + the privacy/size/logging guard; the only door
@@ -284,8 +286,33 @@ and moves the card. A job nobody acted on is "new": it has no application, so `n
   or `logging` and never call `print` (tests: `test_applications_isolation.py`), and the scoring
   path never names `Application.notes` or `email_draft` or imports the application service
   (`test_matching_isolation.py`). A canary test follows a marker through the list, a log and a 422.
-- **Not built yet:** the email draft (PR 2, template-based, no LLM) and the board in the dashboard
-  (PR 3). Examples: `docs/API_EXAMPLES.md`.
+- **Not built yet:** the board in the dashboard (PR 3). The email draft is built, see below.
+  Examples: `docs/API_EXAMPLES.md`.
+
+### Email drafts (built in Phase 5, PR 2)
+
+`POST /api/v1/applications/{id}/draft` returns `{subject, body, mailto}`: a **template**, no model.
+Nothing is stored or sent; the user edits the text and saves what they keep with
+`PATCH /applications/{id}` (`email_draft`).
+
+- **Facts used:** the job's title, company and apply email, and the skills the CV and the job both
+  name (`app/drafts/email.py::shared_skills`: the job's stack entries that the CV's skill list also
+  has, compared through the technology dictionary, in the job's order, at most 8). The service
+  (`services/draft_service.py`) selects only `Cv.skills`: never the CV text, and never the
+  application's notes. Seniority and remote policy are not used (the title carries the seniority,
+  and a remote line would claim a wish the user never stated).
+- **The template** (`render_email`, pure, English only): greeting, one sentence naming the role and
+  company, one sentence listing the shared skills, "My CV is attached", thanks, and the sign-off
+  `[Your name]` (no name is stored). A sentence that needs a missing fact is left out, so a draft
+  never holds an invented claim or a bracket to fill, except the name. Fields are collapsed to one
+  line and capped at 200 characters.
+- **`mailto`:** built only when the post has an apply email (otherwise null); subject and body are
+  fully percent-encoded, so a title with `&bcc=` cannot add a header.
+- **Privacy:** `app/drafts/` and the draft service import no LLM, HTTP client, task or logging, and
+  never name `Cv.text`, `Application.notes` or `email_draft` (tests in
+  `test_applications_isolation.py`); `HOSTED_ALLOWED_PURPOSES` is unchanged. A canary test checks
+  that a marker in the CV text and in the notes never reaches the response or the logs.
+- **Not built yet:** the board in the dashboard (PR 3).
 
 ### Extraction accuracy evaluation (the pass rule)
 
@@ -663,7 +690,7 @@ Never commit `.env` or Telegram session files. Keep them in `.gitignore`.
 
 **Deferred: Telegram ingestion.** It needs a Telegram API application and a user session, and the owner has only a personal account for now. The `SourceFetcher` interface and the `telegram` source type are in place so it can be added later without touching the rest of the pipeline. Phase 2 is otherwise complete.
 
-**Current phase:** Phases 4 and 6 are complete; **Phase 5 (applications, their board in the dashboard, and drafts) is in progress**: PR 1 `feat/applications-api` (the tables and `/api/v1/applications`, built, see "Applications"), PR 2 `feat/email-drafts` and PR 3 `feat/web-applications` (the board) are next. Phase 6, the dashboard (`frontend/`), runs as the Compose service `web`. To settle before deployment (Phase 7): the shared token refresh works with one web process only, there is no HSTS header, and all web users share one IP for the auth rate limit. Phase 4 — CV, embeddings and matching (no LLM is used on a CV) — was built in 6 PRs: (1) `feat/cv-storage`: CV upload (`PUT/GET/DELETE /api/v1/cv`, PDF or plain text as the raw request body, PDFs read in a killable subprocess), the privacy tests; (2) `feat/cv-skills-preferences`: CV skills (extracted, then editable), suggestions, job preferences (built, see "CV skills, suggestions and job preferences"); (3) `feat/embeddings`: embeddings with fastembed and pgvector, the `worker-embed` service, a memory gate (built, see "Embeddings"); (4) `feat/job-scoring`: the 0-100 score, hard filters, the explanation and the `job_matches` table (built, see "Job scoring"); (5) `feat/match-api-cache`: the `match_status` table, the scoring task and sweep, the triggers and the match endpoints (built, see "Keeping matches fresh"); (6) evaluation and demo, in two parts: part 1 `feat/matching-eval-demo` (built and merged: the protocol fixed first, the blind labelling tools, the results in `docs/MATCHING.md` sections 10 to 12, verdict FAIL against the pass rule, no re-tuning) and part 2 `feat/readme-demo` (the recruiter README with its Results section, the PowerShell walkthrough in `docs/API_EXAMPLES.md`, `scripts/seed_demo.py` with 20 invented posts in `tests/fixtures/demo/`, and the screenshot checklist in `docs/demo/`; a test keeps the README's headline numbers equal to `docs/ACCURACY.md` and `docs/MATCHING.md`). Phase 3 (below) is finished and merged.
+**Current phase:** Phases 4 and 6 are complete; **Phase 5 (applications, their board in the dashboard, and drafts) is in progress**: PR 1 `feat/applications-api` (the tables and `/api/v1/applications`, built, see "Applications"), PR 2 `feat/email-drafts` (the template draft endpoint, built, see "Email drafts"); PR 3 `feat/web-applications` (the board) is next. Phase 6, the dashboard (`frontend/`), runs as the Compose service `web`. To settle before deployment (Phase 7): the shared token refresh works with one web process only, there is no HSTS header, and all web users share one IP for the auth rate limit. Phase 4 — CV, embeddings and matching (no LLM is used on a CV) — was built in 6 PRs: (1) `feat/cv-storage`: CV upload (`PUT/GET/DELETE /api/v1/cv`, PDF or plain text as the raw request body, PDFs read in a killable subprocess), the privacy tests; (2) `feat/cv-skills-preferences`: CV skills (extracted, then editable), suggestions, job preferences (built, see "CV skills, suggestions and job preferences"); (3) `feat/embeddings`: embeddings with fastembed and pgvector, the `worker-embed` service, a memory gate (built, see "Embeddings"); (4) `feat/job-scoring`: the 0-100 score, hard filters, the explanation and the `job_matches` table (built, see "Job scoring"); (5) `feat/match-api-cache`: the `match_status` table, the scoring task and sweep, the triggers and the match endpoints (built, see "Keeping matches fresh"); (6) evaluation and demo, in two parts: part 1 `feat/matching-eval-demo` (built and merged: the protocol fixed first, the blind labelling tools, the results in `docs/MATCHING.md` sections 10 to 12, verdict FAIL against the pass rule, no re-tuning) and part 2 `feat/readme-demo` (the recruiter README with its Results section, the PowerShell walkthrough in `docs/API_EXAMPLES.md`, `scripts/seed_demo.py` with 20 invented posts in `tests/fixtures/demo/`, and the screenshot checklist in `docs/demo/`; a test keeps the README's headline numbers equal to `docs/ACCURACY.md` and `docs/MATCHING.md`). Phase 3 (below) is finished and merged.
 
 **Phase 3 summary:** rules-first extraction. Done: rules, merge, schema, provider-agnostic client with the Gemini adapter, the manual `scripts/try_extraction.py` (its `--ping` levels 1-3 were run against the real Gemini API by the owner with gemini-3.5-flash-lite, level 3 validated against `JobExtraction`). The DB state (extraction columns, `llm_usage`, migration), the service's rules phase (hash reuse, compare-and-set writes), the model path (request budgets, throttle, reservation rows, shared cooldown, validation retry, stack grounding), the Celery task `extract_job`, the post-ingest hook, the extraction sweep and `POST /jobs/{id}/extract` are built and tested with fakes only; the kill switch is off, so no real provider has been asked by the pipeline. The accuracy evaluation tooling is built (`scripts/eval_label.py` to label blind, `try_extraction.py --eval` to score, the pass rule in section 6); 30 posts have been labelled and scored (numbers and run records in `docs/ACCURACY.md`): the 90% target was not met, and `rules_v2` came out of the diagnosis of that run. `scripts/recompute_extractions.py` resets old rules-only rows so the sweep redoes them, and `scripts/eval_complete_labels.py` completes the labels in a second pass. Open items: (1) one row of `docs/ACCURACY.md` is still unfilled (stored extraction, first-pass labels, after the `rules_v2` recompute); (2) the owner decides whether to turn the model on (the kill switch, a `.env` edit) and, if so, compares it with rules only on fresh labels. Also optional: a read-only change to hide `not_a_job` in `GET /jobs`. The Ollama adapter comes on request.
 
