@@ -1,3 +1,4 @@
+import uuid
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -16,10 +17,18 @@ class DomainError(Exception):
     status_code: int = 400
     code: str = "domain_error"
 
-    def __init__(self, detail: str, headers: dict[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        detail: str,
+        headers: dict[str, str] | None = None,
+        extra: dict[str, Any] | None = None,
+    ) -> None:
         super().__init__(detail)
         self.detail = detail
         self.headers = headers
+        # Extra JSON fields next to `detail` and `code`, for the few errors that name something
+        # the client needs (for example the id of the application that already exists).
+        self.extra = extra
 
 
 class AuthenticationError(DomainError):
@@ -54,6 +63,17 @@ class ConflictError(DomainError):
 
 class DuplicateSourceError(ConflictError):
     code = "duplicate_source"
+
+
+class AlreadyTrackedError(ConflictError):
+    """The user already tracks this job. The body carries the id of that application."""
+
+    code = "already_tracked"
+
+    def __init__(self, application_id: uuid.UUID) -> None:
+        super().__init__(
+            "You already track this job.", extra={"application_id": str(application_id)}
+        )
 
 
 class NotRetryableError(ConflictError):
@@ -116,17 +136,21 @@ class RateLimitError(DomainError):
 
 
 def error_response(
-    status_code: int, detail: Any, code: str, headers: dict[str, str] | None = None
+    status_code: int,
+    detail: Any,
+    code: str,
+    headers: dict[str, str] | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> JSONResponse:
-    """Build the one error shape the whole API uses: {"detail": ..., "code": ...}."""
-    return JSONResponse(
-        status_code=status_code, content={"detail": detail, "code": code}, headers=headers
-    )
+    """Build the one error shape the whole API uses: {"detail": ..., "code": ...}, plus the
+    `extra` fields of the few errors that carry one (they can never replace those two)."""
+    content = {**(extra or {}), "detail": detail, "code": code}
+    return JSONResponse(status_code=status_code, content=content, headers=headers)
 
 
 async def handle_domain_error(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, DomainError)  # narrows the type; Starlette passes a plain Exception
-    return error_response(exc.status_code, exc.detail, exc.code, exc.headers)
+    return error_response(exc.status_code, exc.detail, exc.code, exc.headers, exc.extra)
 
 
 async def handle_http_exception(request: Request, exc: Exception) -> JSONResponse:
