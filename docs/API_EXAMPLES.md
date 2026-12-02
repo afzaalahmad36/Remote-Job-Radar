@@ -139,12 +139,22 @@ curl -s "$BASE/applications?status=applied&limit=20" -H "Authorization: Bearer $
 # Move it and write a note. Only the fields you send change; null (or blank) clears notes/draft.
 curl -s -X PATCH "$BASE/applications/$APP_ID"   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json'   -d '{"status": "applied", "notes": "Sent my CV on Monday"}'
 
+# A template email for the job (no model; nothing is stored or sent). `mailto` is a link that
+# opens your mail program, or null when the post gives no apply email. Edit the text, then save
+# what you keep with PATCH {"email_draft": "..."}.
+curl -s -X POST "$BASE/applications/$APP_ID/draft" -H "Authorization: Bearer $TOKEN"
+# {"subject": "Application: Backend Engineer", "body": "Hello Acme team, ...", "mailto": "mailto:..."}
+
 # The detail has the notes, the draft and the history (oldest event first).
 curl -s "$BASE/applications/$APP_ID" -H "Authorization: Bearer $TOKEN"
 
 # Stop tracking (204): its notes, draft and history are deleted, the job stays.
 curl -s -X DELETE "$BASE/applications/$APP_ID" -H "Authorization: Bearer $TOKEN"
 ```
+
+The draft names the role and company, lists the skills your CV and the job both name (only the
+skill list is read, never the CV text) and ends with `[Your name]`; a sentence whose fact is
+missing is left out.
 
 Notes are at most 5,000 characters and a draft at most 10,000 (`422` beyond). Both are personal
 data: never logged and never sent to a model. Deleting a source deletes its jobs, and with them
