@@ -60,6 +60,8 @@ def test_the_scoring_path_imports_no_celery_task_and_no_cv_text_code(path: Path)
     }
 
     assert not {name for name in imported if name.startswith(("app.tasks", "app.cv", "app.llm"))}
+    assert "app.models.application" not in imported
+    assert "app.services.application_service" not in imported
 
 
 def test_the_scoring_task_module_reaches_no_llm_and_no_http_client_even_indirectly() -> None:
@@ -118,6 +120,10 @@ def test_the_scoring_path_never_names_the_cv_text_or_the_preference_notes(path: 
     assert ("JobPreferences", "notes") not in attributes
     assert ("cv", "text") not in attributes
     assert ("preferences", "notes") not in attributes
+    # The notes and the email draft of an application are the user's words as well.
+    for owner in ("Application", "application"):
+        assert (owner, "notes") not in attributes
+        assert (owner, "email_draft") not in attributes
 
 
 def test_the_scoring_input_records_have_no_field_that_could_hold_cv_or_note_text() -> None:
