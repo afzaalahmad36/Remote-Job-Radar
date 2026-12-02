@@ -46,3 +46,27 @@ async def test_validation_error_returns_error_shape(client: AsyncClient) -> None
     assert response.status_code == 422
     assert body["code"] == "validation_error"
     assert body["detail"][0]["loc"] == ["query", "n"]
+
+
+class WithExtraError(DomainError):
+    status_code = 409
+    code = "with_extra"
+
+    def __init__(self) -> None:
+        # The extra fields can add to the body but never replace "detail" or "code".
+        super().__init__("Look here", extra={"thing_id": "42", "code": "hijacked"})
+
+
+@pytest.mark.usefixtures("app_with_test_routes")
+async def test_a_domain_error_can_add_fields_but_not_replace_the_standard_ones(
+    app_with_test_routes: FastAPI, client: AsyncClient
+) -> None:
+    async def with_extra() -> None:
+        raise WithExtraError
+
+    app_with_test_routes.add_api_route("/with-extra", with_extra)
+
+    response = await client.get("/with-extra")
+
+    assert response.status_code == 409
+    assert response.json() == {"thing_id": "42", "detail": "Look here", "code": "with_extra"}

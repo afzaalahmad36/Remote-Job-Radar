@@ -1,5 +1,6 @@
 """Import every model here so `Base.metadata` knows all tables (Alembic relies on this)."""
 
+from app.models.application import Application, ApplicationEvent, ApplicationStatus
 from app.models.cv import Cv, CvFormat
 from app.models.job import (
     ExtractionMethod,
@@ -19,6 +20,9 @@ from app.models.source import Source, SourceType
 from app.models.user import User
 
 __all__ = [
+    "Application",
+    "ApplicationEvent",
+    "ApplicationStatus",
     "Cv",
     "CvFormat",
     "ExtractionMethod",

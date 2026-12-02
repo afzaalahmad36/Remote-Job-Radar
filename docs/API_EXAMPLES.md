@@ -115,6 +115,41 @@ Levels: `intern junior mid senior lead principal`. Policies: `remote hybrid onsi
 together (`422` otherwise). The notes are personal data: emails, phone numbers and links in them
 are masked like in a CV, and they are never logged or sent to a model.
 
+## Applications: track the jobs you apply for
+
+A job nobody has acted on is "new" (it has no application). Tracking one creates an application
+with a status, notes, an email draft and a history. **The app never sends anything**: you apply
+by hand and move the card. Statuses: `shortlisted applied replied interview offer rejected`; any
+status may move to any other, and every move is recorded.
+
+```bash
+JOB=<a job id from GET /jobs>
+
+# Start tracking (the status is "shortlisted" unless you pass one, e.g. {"status": "applied"}).
+curl -s -X POST "$BASE/applications"   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json'   -d "{\"job_id\": \"$JOB\"}"
+# 409 {"code": "already_tracked", "application_id": "..."} if you track it already;
+# 404 for a job that is not yours (the same as one that does not exist).
+
+APP_ID=<the id in the reply>
+
+# Your board: most recently changed first. `counts` has all six statuses whatever the filter;
+# a card says only whether notes and a draft exist (has_notes, has_draft), never their text.
+curl -s "$BASE/applications?status=applied&limit=20" -H "Authorization: Bearer $TOKEN"
+
+# Move it and write a note. Only the fields you send change; null (or blank) clears notes/draft.
+curl -s -X PATCH "$BASE/applications/$APP_ID"   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json'   -d '{"status": "applied", "notes": "Sent my CV on Monday"}'
+
+# The detail has the notes, the draft and the history (oldest event first).
+curl -s "$BASE/applications/$APP_ID" -H "Authorization: Bearer $TOKEN"
+
+# Stop tracking (204): its notes, draft and history are deleted, the job stays.
+curl -s -X DELETE "$BASE/applications/$APP_ID" -H "Authorization: Bearer $TOKEN"
+```
+
+Notes are at most 5,000 characters and a draft at most 10,000 (`422` beyond). Both are personal
+data: never logged and never sent to a model. Deleting a source deletes its jobs, and with them
+the applications that track them.
+
 ## Walkthrough on Windows (PowerShell + `curl.exe`)
 
 The same flow from the start, for **Windows PowerShell 5.1** or PowerShell 7, using only the

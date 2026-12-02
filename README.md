@@ -323,9 +323,10 @@ transaction. A `pg_dump` backup contains the `cvs` table, so keep backups outsid
 
 - **Telegram ingestion.** The source type and interface exist; it needs a Telegram application and
   a user session, so it is deferred.
-- **Application drafting and tracking.** No application pipeline, kanban board or email drafts yet
-  (Phase 5). The app will never send email by itself; a draft will be a template or a local model,
-  never a hosted one.
+- **Application drafts and the board.** You can track applications through the API (status,
+  notes, history; see [docs/API_EXAMPLES.md](docs/API_EXAMPLES.md)), but there is no kanban
+  board in the dashboard and no email draft yet (Phase 5). The app will never send email by
+  itself; a draft will be a template or a local model, never a hosted one.
 - **Deployment.** Docker Compose only; no hosted demo (Phase 7). The upload rate limiter is
   in-process, so run one API process until it moves to Redis.
 - **A better ranking.** The matching evaluation failed; improving it needs a new scorer version and
@@ -339,7 +340,7 @@ transaction. A `pg_dump` backup contains the `cvs` table, so keep backups outsid
 | 2 | Auth, sources, RSS ingestion with dedupe | Done (Telegram deferred) |
 | 3 | Rules-first extraction, optional LLM, budgets, accuracy evaluation | Done (90% target not met) |
 | 4 | CV, embeddings, matching, evaluation, demo | Done (matching evaluation failed) |
-| 5 | Application tracker, its board in the dashboard, and email drafts | Next |
+| 5 | Application tracker, its board in the dashboard, and email drafts | In progress (API built) |
 | 6 | Next.js dashboard | Done |
 | 7 | Hardening, observability, deployment | Planned |
 
