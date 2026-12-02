@@ -1,0 +1,118 @@
+import uuid
+
+from fastapi import APIRouter, Response, status
+
+from app.api_deps import CurrentUserDep, PageDep, SessionDep
+from app.models.application import ApplicationStatus
+from app.schemas.application import (
+    ApplicationCreate,
+    ApplicationDetailOut,
+    ApplicationEventOut,
+    ApplicationOut,
+    ApplicationPage,
+    ApplicationUpdate,
+    StatusCountsOut,
+)
+from app.schemas.match import MatchJobOut
+from app.services import application_service as service
+
+# Every endpoint takes CurrentUserDep, so all of them answer 401 without a valid access token.
+# Someone else's application or job is a 404, never a 403.
+router = APIRouter(prefix="/applications", tags=["applications"])
+
+
+def _card(row: service.ApplicationRow) -> ApplicationOut:
+    return ApplicationOut(
+        id=row.application.id,
+        status=row.application.status,
+        job=MatchJobOut.model_validate(row.job),
+        score=row.score,
+        has_notes=row.has_notes,
+        has_draft=row.has_draft,
+        created_at=row.application.created_at,
+        updated_at=row.application.updated_at,
+    )
+
+
+def _detail(detail: service.ApplicationDetail) -> ApplicationDetailOut:
+    return ApplicationDetailOut(
+        **_card(detail.row).model_dump(),
+        notes=detail.notes,
+        email_draft=detail.email_draft,
+        events=[
+            ApplicationEventOut(
+                from_status=event.from_status,
+                to_status=event.to_status,
+                created_at=event.created_at,
+            )
+            for event in detail.events
+        ],
+    )
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def track_job(
+    body: ApplicationCreate, user: CurrentUserDep, session: SessionDep
+) -> ApplicationDetailOut:
+    """Start tracking one of your jobs (first status: shortlisted, unless you say otherwise).
+
+    A job you already track is 409 `already_tracked`, and the body carries its `application_id`.
+    A job that is not yours, or does not exist, is 404.
+    """
+    detail = await service.create_application(session, user.id, body.job_id, body.status)
+    return _detail(detail)
+
+
+@router.get("")
+async def list_applications(
+    user: CurrentUserDep,
+    session: SessionDep,
+    page: PageDep,
+    status: ApplicationStatus | None = None,
+) -> ApplicationPage:
+    """Your applications, most recently changed first; optionally only one status.
+
+    `counts` gives the number in every status whatever the filter is, so a board can label all
+    its columns from one request. A card carries no notes and no draft, only whether they exist.
+    """
+    data = await service.list_applications(session, user.id, page, status)
+    return ApplicationPage(
+        items=[_card(row) for row in data.rows],
+        total=data.total,
+        limit=page.limit,
+        offset=page.offset,
+        counts=StatusCountsOut(**{key.value: count for key, count in data.counts.items()}),
+    )
+
+
+@router.get("/{application_id}")
+async def get_application(
+    application_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> ApplicationDetailOut:
+    """One application with its notes, its draft and its history (oldest event first)."""
+    return _detail(await service.get_application(session, user.id, application_id))
+
+
+@router.patch("/{application_id}")
+async def update_application(
+    application_id: uuid.UUID,
+    body: ApplicationUpdate,
+    user: CurrentUserDep,
+    session: SessionDep,
+) -> ApplicationDetailOut:
+    """Change the status, the notes or the draft; only the fields you send change.
+
+    Any status may move to any other, and each move is recorded as an event. `notes` or
+    `email_draft` set to null (or blank) clears it. Nothing is ever sent by the app.
+    """
+    return _detail(await service.update_application(session, user.id, application_id, body))
+
+
+@router.delete("/{application_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_application(
+    application_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> Response:
+    """Stop tracking the job: the application, its notes, draft and history are deleted. The job
+    stays where it is."""
+    await service.delete_application(session, user.id, application_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -4,6 +4,68 @@
  */
 
 export interface paths {
+    "/api/v1/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Applications
+         * @description Your applications, most recently changed first; optionally only one status.
+         *
+         *     `counts` gives the number in every status whatever the filter is, so a board can label all
+         *     its columns from one request. A card carries no notes and no draft, only whether they exist.
+         */
+        get: operations["list_applications_api_v1_applications_get"];
+        put?: never;
+        /**
+         * Track Job
+         * @description Start tracking one of your jobs (first status: shortlisted, unless you say otherwise).
+         *
+         *     A job you already track is 409 `already_tracked`, and the body carries its `application_id`.
+         *     A job that is not yours, or does not exist, is 404.
+         */
+        post: operations["track_job_api_v1_applications_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{application_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Application
+         * @description One application with its notes, its draft and its history (oldest event first).
+         */
+        get: operations["get_application_api_v1_applications__application_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Application
+         * @description Stop tracking the job: the application, its notes, draft and history are deleted. The job
+         *     stays where it is.
+         */
+        delete: operations["delete_application_api_v1_applications__application_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Application
+         * @description Change the status, the notes or the draft; only the fields you send change.
+         *
+         *     Any status may move to any other, and each move is recorded as an event. `notes` or
+         *     `email_draft` set to null (or blank) clears it. Nothing is ever sent by the app.
+         */
+        patch: operations["update_application_api_v1_applications__application_id__patch"];
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -396,6 +458,126 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ApplicationCreate
+         * @description Start tracking one of your jobs. A job nobody tracks yet is "new", so the first status is
+         *     shortlisted unless you say otherwise (for example, you already applied).
+         */
+        ApplicationCreate: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** @default shortlisted */
+            status: components["schemas"]["ApplicationStatus"];
+        };
+        /**
+         * ApplicationDetailOut
+         * @description One application with its notes, its draft and its history, oldest event first.
+         */
+        ApplicationDetailOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Email Draft */
+            email_draft: string | null;
+            /** Events */
+            events: components["schemas"]["ApplicationEventOut"][];
+            /** Has Draft */
+            has_draft: boolean;
+            /** Has Notes */
+            has_notes: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            job: components["schemas"]["MatchJobOut"];
+            /** Notes */
+            notes: string | null;
+            /** Score */
+            score: number | null;
+            status: components["schemas"]["ApplicationStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ApplicationEventOut */
+        ApplicationEventOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            from_status: components["schemas"]["ApplicationStatus"] | null;
+            to_status: components["schemas"]["ApplicationStatus"];
+        };
+        /**
+         * ApplicationOut
+         * @description One card of the board: no notes and no draft, only whether they exist.
+         */
+        ApplicationOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Has Draft */
+            has_draft: boolean;
+            /** Has Notes */
+            has_notes: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            job: components["schemas"]["MatchJobOut"];
+            /** Score */
+            score: number | null;
+            status: components["schemas"]["ApplicationStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ApplicationPage */
+        ApplicationPage: {
+            counts: components["schemas"]["StatusCountsOut"];
+            /** Items */
+            items: components["schemas"]["ApplicationOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * ApplicationStatus
+         * @description Where one application stands. A job nobody has acted on is "new": it has no row at all, so
+         *     there is no `new` value here. Order is the usual path, but any move is allowed.
+         * @enum {string}
+         */
+        ApplicationStatus: "shortlisted" | "applied" | "replied" | "interview" | "offer" | "rejected";
+        /**
+         * ApplicationUpdate
+         * @description Change an application. Only the fields you send change; `notes` or `email_draft` set to
+         *     null (or blank) clears it. Any status may move to any other: a rejection can come at any
+         *     stage, and a mistake can be undone.
+         */
+        ApplicationUpdate: {
+            /** Email Draft */
+            email_draft?: string | null;
+            /** Notes */
+            notes?: string | null;
+            status?: components["schemas"]["ApplicationStatus"] | null;
+        };
         /**
          * CvFormat
          * @description What the user uploaded. Only the extracted text is kept, never the file itself.
@@ -828,6 +1010,24 @@ export interface components {
             name?: string | null;
         };
         /**
+         * StatusCountsOut
+         * @description How many applications the user has in each status, whatever the list was filtered by.
+         */
+        StatusCountsOut: {
+            /** Applied */
+            applied: number;
+            /** Interview */
+            interview: number;
+            /** Offer */
+            offer: number;
+            /** Rejected */
+            rejected: number;
+            /** Replied */
+            replied: number;
+            /** Shortlisted */
+            shortlisted: number;
+        };
+        /**
          * SyncAcceptedOut
          * @description The answer to "sync this source": the work was accepted, not finished.
          *
@@ -914,6 +1114,167 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_applications_api_v1_applications_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["ApplicationStatus"] | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    track_job_api_v1_applications_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_application_api_v1_applications__application_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_application_api_v1_applications__application_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_application_api_v1_applications__application_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     login_api_v1_auth_login_post: {
         parameters: {
             query?: never;
