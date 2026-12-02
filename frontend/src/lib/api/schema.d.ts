@@ -66,6 +66,29 @@ export interface paths {
         patch: operations["update_application_api_v1_applications__application_id__patch"];
         trace?: never;
     };
+    "/api/v1/applications/{application_id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft Email
+         * @description A template email for this application, for you to edit and send yourself.
+         *
+         *     Built from the job's public fields and the skills your CV and the job both name. No model is
+         *     used and nothing is stored or sent: save what you keep with PATCH `email_draft`.
+         */
+        post: operations["draft_email_api_v1_applications__application_id__draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -641,6 +664,19 @@ export interface components {
         CvSuggestionsOut: {
             seniority: components["schemas"]["SenioritySuggestionOut"] | null;
             years_of_experience: components["schemas"]["YearsSuggestionOut"] | null;
+        };
+        /**
+         * DraftOut
+         * @description A drafted email for you to edit. It is not stored: copy what you keep into `email_draft`.
+         *     `mailto` is a link that opens your mail program, or null when the post gives no apply email.
+         */
+        DraftOut: {
+            /** Body */
+            body: string;
+            /** Mailto */
+            mailto: string | null;
+            /** Subject */
+            subject: string;
         };
         /** ExtractAcceptedOut */
         ExtractAcceptedOut: {
@@ -1262,6 +1298,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    draft_email_api_v1_applications__application_id__draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftOut"];
                 };
             };
             /** @description Validation Error */

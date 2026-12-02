@@ -11,10 +11,12 @@ from app.schemas.application import (
     ApplicationOut,
     ApplicationPage,
     ApplicationUpdate,
+    DraftOut,
     StatusCountsOut,
 )
 from app.schemas.match import MatchJobOut
 from app.services import application_service as service
+from app.services import draft_service
 
 # Every endpoint takes CurrentUserDep, so all of them answer 401 without a valid access token.
 # Someone else's application or job is a 404, never a 403.
@@ -116,3 +118,16 @@ async def delete_application(
     stays where it is."""
     await service.delete_application(session, user.id, application_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{application_id}/draft")
+async def draft_email(
+    application_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
+) -> DraftOut:
+    """A template email for this application, for you to edit and send yourself.
+
+    Built from the job's public fields and the skills your CV and the job both name. No model is
+    used and nothing is stored or sent: save what you keep with PATCH `email_draft`.
+    """
+    draft = await draft_service.draft_email(session, user.id, application_id)
+    return DraftOut(subject=draft.subject, body=draft.body, mailto=draft.mailto)

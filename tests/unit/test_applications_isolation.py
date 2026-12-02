@@ -16,6 +16,8 @@ APPLICATION_PATH = [
     APP / "models" / "application.py",
     APP / "schemas" / "application.py",
     APP / "services" / "application_service.py",
+    APP / "services" / "draft_service.py",
+    APP / "drafts" / "email.py",
 ]
 
 
@@ -55,3 +57,23 @@ def test_the_application_path_never_logs_or_prints(path: Path) -> None:
 
     assert "logging" not in imported
     assert "print" not in called
+
+
+def _attributes(path: Path) -> set[tuple[str, str]]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return {
+        (node.value.id, node.attr)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+    }
+
+
+@pytest.mark.parametrize(
+    "path", [APP / "services" / "draft_service.py", APP / "drafts" / "email.py"], ids=str
+)
+def test_the_draft_never_reads_the_cv_text_or_the_users_notes(path: Path) -> None:
+    attributes = _attributes(path)
+
+    assert ("Cv", "text") not in attributes
+    assert ("Application", "notes") not in attributes
+    assert ("Application", "email_draft") not in attributes

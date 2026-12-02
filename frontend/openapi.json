@@ -429,6 +429,37 @@
         "title": "CvSuggestionsOut",
         "type": "object"
       },
+      "DraftOut": {
+        "description": "A drafted email for you to edit. It is not stored: copy what you keep into `email_draft`.\n`mailto` is a link that opens your mail program, or null when the post gives no apply email.",
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "mailto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mailto"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "body",
+          "mailto"
+        ],
+        "title": "DraftOut",
+        "type": "object"
+      },
       "ExtractAcceptedOut": {
         "properties": {
           "job_id": {
@@ -2025,6 +2056,55 @@
           }
         ],
         "summary": "Update Application",
+        "tags": [
+          "applications"
+        ]
+      }
+    },
+    "/api/v1/applications/{application_id}/draft": {
+      "post": {
+        "description": "A template email for this application, for you to edit and send yourself.\n\nBuilt from the job's public fields and the skills your CV and the job both name. No model is\nused and nothing is stored or sent: save what you keep with PATCH `email_draft`.",
+        "operationId": "draft_email_api_v1_applications__application_id__draft_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Draft Email",
         "tags": [
           "applications"
         ]

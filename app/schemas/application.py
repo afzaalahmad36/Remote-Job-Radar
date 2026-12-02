@@ -91,3 +91,12 @@ class ApplicationDetailOut(ApplicationOut):
     notes: str | None
     email_draft: str | None
     events: list[ApplicationEventOut]
+
+
+class DraftOut(BaseModel):
+    """A drafted email for you to edit. It is not stored: copy what you keep into `email_draft`.
+    `mailto` is a link that opens your mail program, or null when the post gives no apply email."""
+
+    subject: str
+    body: str
+    mailto: str | None
