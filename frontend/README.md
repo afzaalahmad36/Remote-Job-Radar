@@ -36,6 +36,10 @@ in is refused.
 - `smoke.spec.ts`: pages load, with no backend at all.
 - `session.spec.ts`: sessions in the production build, against the stand-in `stub-api.mjs`. One
   test waits 31 seconds on purpose.
+- `phone.spec.ts`: the applications board and one application on a 375px screen, against the real
+  stack: no sideways scrolling, stacked columns, controls of at least 24 by 24 pixels (WCAG 2.2 AA)
+  and axe. Set `PHONE_SHOTS` to a folder to get pictures, because only a person can say how it
+  looks.
 - `stack.spec.ts`, `matches.spec.ts`, `profile.spec.ts`, `sources.spec.ts` and
   `applications.spec.ts`: against a real stack
   (API, worker and database). They run only when `E2E_API_URL` is set and the demo account was seeded with

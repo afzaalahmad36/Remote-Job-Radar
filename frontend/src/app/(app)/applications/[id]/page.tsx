@@ -12,7 +12,7 @@ export default async function ApplicationRoute({ params }: { params: Promise<{ i
   if (!id) notFound(); // anything but an id never reaches the API
   return (
     <main className="mx-auto max-w-2xl px-4 py-8">
-      <Link className="underline" href="/applications">
+      <Link className="inline-block py-1 underline" href="/applications">
         Back to the board
       </Link>
       <div className="mt-4">

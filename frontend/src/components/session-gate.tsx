@@ -87,7 +87,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
     <>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <span className="font-semibold">Remote Job Radar</span>
-        <nav aria-label="Main" className="flex flex-wrap gap-4">
+        {/* Each link at least 24px wide, so a short one such as "CV" can be tapped. */}
+        <nav aria-label="Main" className="flex flex-wrap gap-4 [&>a]:min-w-6 [&>a]:text-center">
           <Link className="underline" href="/">
             Matches
           </Link>
