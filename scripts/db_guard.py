@@ -4,15 +4,22 @@ Shared by `try_extraction` and the evaluation scripts, so the guard exists once:
 named `jobradar`, only one that has a `jobs` table, and a connection that Postgres itself puts in
 read-only mode (any write is refused by the server, not by our code). The scripts that write use
 `local_database_target`, which also requires the database to be on this machine.
+
+Every engine a script opens is made here, so each one connects the same way: `localhost` is
+replaced by `127.0.0.1` (a port published on IPv4 only can leave a `::1` attempt hanging) and a
+connection attempt gives up after `CONNECT_TIMEOUT_SECONDS`.
 """
 
+import asyncpg  # type: ignore[import-untyped]
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import ArgumentError
+from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
 
 EXPECTED_DATABASE = "jobradar"  # the development database; never the test one or another project's
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+CONNECT_TIMEOUT_SECONDS = 10
 
 
 class ScriptError(Exception):
@@ -61,8 +68,42 @@ async def ensure_jobs_table(connection: AsyncConnection) -> None:
         raise ScriptError("the database has no 'jobs' table: wrong database, or not migrated")
 
 
+def connect_url(database_url: str) -> str:
+    """The URL a script connects with: the same, with `localhost` written as `127.0.0.1`."""
+    url = make_url(database_url)
+    if url.host == "localhost":
+        url = url.set(host="127.0.0.1")
+    return url.render_as_string(hide_password=False)  # for the driver only: never printed
+
+
 def read_only_engine(database_url: str) -> AsyncEngine:
     """An engine whose connections the server itself keeps read-only."""
     return create_async_engine(
-        database_url, connect_args={"server_settings": {"default_transaction_read_only": "on"}}
+        connect_url(database_url),
+        connect_args={
+            "timeout": CONNECT_TIMEOUT_SECONDS,
+            "server_settings": {"default_transaction_read_only": "on"},
+        },
     )
+
+
+def writing_engine(database_url: str) -> AsyncEngine:
+    """An engine for a script that writes. Check the target with `local_database_target` first."""
+    return create_async_engine(
+        connect_url(database_url),
+        poolclass=NullPool,
+        connect_args={"timeout": CONNECT_TIMEOUT_SECONDS},
+    )
+
+
+async def ensure_reachable(engine: AsyncEngine) -> None:
+    """Open one connection, so an unreachable database is a short message and not a traceback."""
+    try:
+        async with engine.connect():
+            pass
+    except (OSError, SQLAlchemyError, asyncpg.PostgresError) as error:  # a timeout is an OSError
+        # Only the error's type: its message could contain the database URL and password.
+        raise ScriptError(
+            f"could not connect to the database ({type(error).__name__}): "
+            "is it running, and is the port in DATABASE_URL published?"
+        ) from None

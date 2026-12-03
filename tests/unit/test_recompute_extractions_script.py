@@ -71,3 +71,8 @@ def test_the_script_makes_no_provider_request() -> None:
 
     assert not any(re.match(r"app\.(llm|services|tasks)", name) for name in imported)
     assert not any(name.startswith(("httpx", "requests", "openai", "google")) for name in imported)
+
+
+def test_the_backup_help_keeps_the_dump_outside_the_repository() -> None:
+    assert '"$HOME/jobradar-backup.dump"' in script.BACKUP_HELP
+    assert "./jobradar" not in script.BACKUP_HELP

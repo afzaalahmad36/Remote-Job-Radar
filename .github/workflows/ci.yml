@@ -154,7 +154,7 @@ jobs:
 
       - name: Seed the demo account
         env:
-          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5434/jobradar
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@127.0.0.1:5434/jobradar
         run: |
           uv sync --locked
           uv run python -m scripts.seed_demo --demo-password

@@ -57,7 +57,7 @@ flowchart LR
   EXT -. "only fields the rules missed" .-> LLM
 
   USER(["You"]) --> WEB["Next.js dashboard<br/>keeps the tokens in httpOnly cookies"]
-  WEB --> API["FastAPI /api/v1<br/>auth, sources, jobs, CV, matches"]
+  WEB --> API["FastAPI /api/v1<br/>auth, sources, jobs, CV, matches, applications"]
   API <--> DB
   API --> SCORE
 
@@ -173,7 +173,7 @@ minutes. PowerShell:
 
 ```powershell
 uv sync
-$env:DATABASE_URL = "postgresql+asyncpg://postgres:postgres@localhost:5434/jobradar"
+$env:DATABASE_URL = "postgresql+asyncpg://postgres:postgres@127.0.0.1:5434/jobradar"
 uv run python -m scripts.seed_demo     # prints the demo login ONCE (a random password)
 ```
 
@@ -181,11 +181,13 @@ bash:
 
 ```bash
 uv sync
-export DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5434/jobradar
+export DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:5434/jobradar
 uv run python -m scripts.seed_demo     # prints the demo login ONCE (a random password)
 ```
 
-If port 5434 is taken, change it in the override file and in `DATABASE_URL`.
+If port 5434 is taken, change it in the override file and in `DATABASE_URL`. The address is
+`127.0.0.1` because that is all the override publishes; the scripts replace `localhost` with it
+and give up after 10 seconds if the database does not answer.
 
 Then sign in on the dashboard with that login and, on the **CV** page, upload the invented CV
 `tests/fixtures/cv/alex_example.txt`. The matches appear after a few seconds. The same through the
@@ -291,7 +293,11 @@ cannot be masked reliably and stay), its skills, and its embedding vector. The u
 discarded and never written to disk. Logs carry counts, ids and timings, never CV text.
 
 To delete it: `DELETE /api/v1/cv` removes the CV, its skills, its vector and the matches in one
-transaction. A `pg_dump` backup contains the `cvs` table, so keep backups outside the repository.
+transaction.
+
+A `pg_dump` backup contains the CV text, the preference notes and the notes and email drafts of
+your applications, and deleting them in the app does not remove them from older backups. Keep
+backups outside the repository ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), "Backups").
 
 ## Decisions and lessons
 
@@ -321,7 +327,8 @@ transaction. A `pg_dump` backup contains the `cvs` table, so keep backups outsid
 1. **Stop stub posts topping the list.** Require a minimum amount of job information before a
    skills-only score can be high (see the note under [Matching](#matching)). That is a new
    `SCORER_VERSION` in a separate PR, with a new protocol, new sheets and new labels.
-2. **Hardening and deployment** (Phase 7): shared rate limits, observability and a live demo.
+2. **Hardening and deployment** (Phase 7): shared rate limits, observability,
+   a demo GIF and a live demo.
 
 ## What is not built
 
@@ -344,7 +351,7 @@ transaction. A `pg_dump` backup contains the `cvs` table, so keep backups outsid
 | 4 | CV, embeddings, matching, evaluation, demo | Done (matching evaluation failed) |
 | 5 | Application tracker, its board in the dashboard, and email drafts | Done |
 | 6 | Next.js dashboard | Done |
-| 7 | Hardening, observability, deployment | Planned |
+| 7 | Hardening, observability, demo GIF, deployment | Planned |
 
 ## Repository guide
 
