@@ -173,7 +173,7 @@ with the override file in place:
 
 ```powershell
 docker compose up --build -d --wait
-$env:DATABASE_URL = "postgresql+asyncpg://postgres:postgres@localhost:5434/jobradar"
+$env:DATABASE_URL = "postgresql+asyncpg://postgres:postgres@127.0.0.1:5434/jobradar"
 uv run python -m scripts.seed_demo          # prints the demo login ONCE: copy the password
 ```
 

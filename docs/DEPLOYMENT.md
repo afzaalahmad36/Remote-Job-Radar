@@ -28,10 +28,30 @@ requirement (this file grows with the project). Items that are already automatic
       Expect a row (it is tested against pgvector 0.8.7 in `pgvector/pgvector:pg16`). No row means
       the host does not ship pgvector and this application cannot run there.
 - [ ] After restoring a `pg_dump` backup into a fresh database, create the extension first (a
-      plain dump of the tables does not create it) and keep the backup **outside the repository**:
-      the `cvs` table holds CV text.
+      plain dump of the tables does not create it).
 - [ ] A downgrade past `c3d1a7e95b20` runs `DROP EXTENSION IF EXISTS vector`. Do not downgrade a
       database that other applications share.
+
+### Backups
+
+- [ ] **A backup is personal data.** It holds the CV text (`cvs`), the preference notes
+      (`job_preferences.notes`), the application notes and email drafts (`applications.notes`,
+      `applications.email_draft`, which are not masked and can name other people), account emails
+      and password hashes.
+- [ ] Keep it **outside the repository**, readable only by you, and encrypted if it leaves the
+      machine. Git ignores `*.dump` and `jobradar-*.sql` and the pre-commit hook rejects them, but
+      a dump saved under another name is not caught.
+- [ ] Deleting a CV or an application does **not** remove it from older backups. Decide how long
+      backups are kept, and delete them after that.
+- [ ] With the local Compose stack (the same commands work in PowerShell and bash):
+
+      ```
+      docker compose exec -T db pg_dump -U postgres -Fc -f /tmp/jobradar.dump jobradar
+      docker compose cp db:/tmp/jobradar.dump "$HOME/jobradar-backup.dump"
+      docker compose exec -T db rm /tmp/jobradar.dump
+      ```
+
+      Check the size of the file before relying on it.
 
 ## 2. Secrets and configuration
 
