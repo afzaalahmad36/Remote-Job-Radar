@@ -43,8 +43,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AlreadyTrackedError
@@ -54,7 +53,7 @@ from app.models import ApplicationStatus, ExtractionStatus, Job, Source, SourceT
 from app.schemas.application import ApplicationUpdate
 from app.services import application_service, draft_service
 from app.services.extraction_service import extract_job
-from scripts.db_guard import ScriptError, local_database_target
+from scripts.db_guard import ScriptError, ensure_reachable, local_database_target, writing_engine
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = ROOT / "tests" / "fixtures" / "demo" / "demo_jobs.json"
@@ -296,8 +295,9 @@ async def _run(settings: Settings, args: argparse.Namespace) -> int:
         password = DEMO_FIXED_PASSWORD
     else:
         password = secrets.token_urlsafe(12)
-    engine = create_async_engine(settings.database_url, poolclass=NullPool)
+    engine = writing_engine(settings.database_url)
     try:
+        await ensure_reachable(engine)
         factory = async_sessionmaker(engine, expire_on_commit=False)
         if args.reset:
             print(f"Deleted {await delete_demo_user(factory)} demo user(s).")

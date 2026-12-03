@@ -27,14 +27,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import Integer, case, cast, func, select, update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.config import get_settings
 from app.extraction.rules import RULES_VERSION
 from app.models import ExtractionMethod, ExtractionStatus, Job, LlmEnrichment
-from scripts.db_guard import ScriptError, local_database_target
+from scripts.db_guard import ScriptError, ensure_reachable, local_database_target, writing_engine
 
 logger = logging.getLogger("recompute_extractions")
 
@@ -48,7 +47,9 @@ VERSION_PREFIX_LENGTH = len("rules_v")
 BACKUP_HELP = (
     "Take a backup first, then pass --confirm-backup-taken:\n"
     "  docker compose exec -T db pg_dump -U postgres -Fc -f /tmp/jobradar.dump jobradar\n"
-    "  docker compose cp db:/tmp/jobradar.dump ./jobradar-backup.dump\n"
+    '  docker compose cp db:/tmp/jobradar.dump "$HOME/jobradar-backup.dump"\n'
+    "  docker compose exec -T db rm /tmp/jobradar.dump\n"
+    "Keep the file outside the repository: it holds CV text, application notes and drafts.\n"
     "Check the file size before you go on: it must be about as large as your data (hundreds of KB\n"
     "or more). A 0-byte or tiny file means the dump failed; do not continue without a real one."
 )
@@ -203,8 +204,9 @@ def _print_counts(candidates: Candidates, current_version: str) -> None:
 async def _run(database_url: str, args: argparse.Namespace) -> int:
     target = local_database_target(database_url)
     print(f"Database: {target}  (current rules version: {RULES_VERSION})")
-    engine = create_async_engine(database_url, poolclass=NullPool)
+    engine = writing_engine(database_url)
     try:
+        await ensure_reachable(engine)
         factory = async_sessionmaker(engine, expire_on_commit=False)
         result = await recompute(factory, batch_size=args.batch_size, dry_run=args.dry_run)
     finally:

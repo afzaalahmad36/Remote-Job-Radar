@@ -43,7 +43,13 @@ from app.cv.text import clean_cv_text, mask_cv_text
 from app.matching.embeddings import Embedder, cv_chunks, normalised_mean
 from app.matching.factory import build_embedder
 from app.models.job import ExtractionStatus, Job
-from scripts.db_guard import ScriptError, database_target, ensure_jobs_table, read_only_engine
+from scripts.db_guard import (
+    ScriptError,
+    database_target,
+    ensure_jobs_table,
+    ensure_reachable,
+    read_only_engine,
+)
 
 DEFAULT_CV = Path("tests/fixtures/cv/alex_example.txt")
 FLOOR_PERCENTILE = 50.0
@@ -102,6 +108,7 @@ async def read_job_vectors(settings: Settings) -> list[list[float]]:
     """One vector per distinct post text: extracted jobs with a vector of the current model."""
     engine = read_only_engine(settings.database_url)
     try:
+        await ensure_reachable(engine)
         async with engine.connect() as connection:
             await ensure_jobs_table(connection)
             rows = await connection.execute(

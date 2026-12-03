@@ -44,7 +44,13 @@ from app.matching.scoring import ScoringConfig
 from app.models.job import ExtractionStatus, Job
 from app.services.match_service import scoring_config
 from scripts.calibrate_similarity import cv_vector
-from scripts.db_guard import ScriptError, database_target, ensure_jobs_table, read_only_engine
+from scripts.db_guard import (
+    ScriptError,
+    database_target,
+    ensure_jobs_table,
+    ensure_reachable,
+    read_only_engine,
+)
 from scripts.match_eval import (
     DEFAULT_PERSONAS,
     DEFAULT_SEED,
@@ -71,6 +77,7 @@ async def read_pool(settings: Settings) -> list[PoolJob]:
     """The pool: extracted jobs with a vector of the current model, one per distinct text."""
     engine = read_only_engine(settings.database_url)
     try:
+        await ensure_reachable(engine)
         async with engine.connect() as connection:
             await ensure_jobs_table(connection)
             rows = await connection.execute(
