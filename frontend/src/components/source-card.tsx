@@ -72,15 +72,20 @@ export function SourceCard({ source, onChange, onDeleted }: Props) {
           {source.is_active ? "Pause" : "Resume"}
         </button>
         <SourceSync source={source} onChange={onChange} />
-        <button type="button" className="text-red-700 underline" onClick={() => setConfirming(true)}>
+        <button
+          type="button"
+          className="text-red-700 underline"
+          onClick={() => setConfirming(true)}
+        >
           Delete
         </button>
       </div>
       {confirming && (
         <div role="alert" className="mt-3 rounded bg-amber-100 px-3 py-2">
           <p>
-            Delete this feed? Every job collected from it is deleted too, with its score and any
-            application tracking it (your notes and drafts). Pausing keeps them.
+            Delete this feed? Its jobs and their scores are deleted. Applications you track stay on
+            your board with the title, company and apply contact, but the post text is gone. Pausing
+            keeps everything.
           </p>
           <p className="mt-2 flex flex-wrap gap-4">
             <button type="button" className="underline" disabled={busy} onClick={remove}>

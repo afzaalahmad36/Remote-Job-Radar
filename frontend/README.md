@@ -65,9 +65,8 @@ in is refused.
   have no "per year" or "per hour" there: the endpoint does not send the period.
 - **Sources** are RSS feeds (Telegram is not built). The API refuses unsafe addresses, such as
   private network ones; the page words that refusal itself.
-- **Deleting a feed** also deletes its jobs, their scores and the applications tracking them.
-  Pausing keeps them; a paused feed can
-  still be synced by hand.
+- **Deleting a feed** deletes its jobs and their scores. Tracked applications stay (see below).
+  Pausing keeps everything; a paused feed can still be synced by hand.
 - **Sync now** only queues a sync, so the page checks for about a minute. A sync that fails the same
   way as the one before changes nothing on the source, so the page cannot tell it finished and says
   "No new result yet".
@@ -81,6 +80,10 @@ in is refused.
   Leaving the page discards what was not saved. "Write a draft" fills the editor from the API's
   template; "Open in mail" is built from the editor's text, for one plain apply address only. A very
   long draft may not fit a mail link in every mail program: use Copy then.
+- **A deleted post** (its feed was deleted) leaves the application: the card and the page say
+  "Post deleted" and show the saved title, company and apply contact, without a score. Notes, draft,
+  history and the status menu work as before. Adding the feed again does not re-link it, so tracking
+  the same post again makes a second card.
 - Nothing is ever sent by the app. Notes and drafts are personal data: kept in the page's memory
   only, never in browser storage, the address or a log.
 

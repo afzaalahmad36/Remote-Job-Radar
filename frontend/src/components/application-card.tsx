@@ -9,6 +9,7 @@ import {
   type Application,
   applicationAddress,
   type ApplicationStatus,
+  postOf,
   STATUS_LABEL,
   STATUS_ORDER,
 } from "@/lib/applications";
@@ -25,8 +26,8 @@ export function ApplicationCard({ application, onMoved, onGone }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  const { job, score } = application;
-  const title = job.title ?? "Untitled job";
+  const { score } = application;
+  const { title, company, deleted } = postOf(application);
   const saved = [application.has_notes && "Notes", application.has_draft && "Draft"].filter(
     Boolean,
   );
@@ -53,9 +54,9 @@ export function ApplicationCard({ application, onMoved, onGone }: Props) {
           {title}
         </Link>
       </h3>
-      {job.company && <p className="text-sm break-words text-slate-700">{job.company}</p>}
-      <p className="mt-1 text-sm text-slate-700">
-        {score === null ? "Not scored" : `Match score ${score}`}
+      {company && <p className="text-sm break-words text-slate-700">{company}</p>}
+      <p className="mt-1 text-sm break-words text-slate-700">
+        {deleted ?? (score === null ? "Not scored" : `Match score ${score}`)}
         {saved.length > 0 && ` · ${saved.join(" and ")} saved`}
       </p>
       <label className="mt-2 flex items-center gap-2 text-sm">

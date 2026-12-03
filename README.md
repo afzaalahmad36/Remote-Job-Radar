@@ -92,7 +92,9 @@ to the LLM client is enforced by code and tests, not by convention: see [Privacy
   hard filters give a 0-100 score with an explanation of what matched, what is missing and which
   filter applied. Scores are computed in the background, stored, and only read by the API.
 - **Applications**: track a job, move it across a board (shortlisted to offer or rejected), keep
-  notes and a history, and edit an email draft made from a template. The app never sends email.
+  notes and a history, and edit an email draft made from a template. An application outlives its
+  feed: delete the feed and the card keeps the title, company and apply contact. The app never
+  sends email.
 - **Dashboard**: ranked matches with the reasons, jobs, the applications board, sources, the CV and
   preferences. The browser talks only to the Next.js server, never to the API
   ([frontend/](frontend/README.md)).

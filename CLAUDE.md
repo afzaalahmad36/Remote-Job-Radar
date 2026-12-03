@@ -279,9 +279,10 @@ and moves the card. A job nobody acted on is "new": it has no application, so `n
   `offset` and `counts` for all six statuses, which ignore the filter so a board labels its columns
   from one request), `GET /{id}` (with the notes, the draft and the events, oldest first),
   `PATCH /{id}` (only the fields sent change; `notes` or `email_draft` null or blank clears it;
-  `status` cannot be null; an empty body is 422), `DELETE /{id}` (204). A card carries the job's
-  public fields (the same `MatchJobOut` as a match: no post text), the user's own match score or
-  null, and `has_notes` / `has_draft`, never the text. The response models list every field and a
+  `status` cannot be null; an empty body is 422), `DELETE /{id}` (204). A card carries `job`, the job's
+  public fields (the same `MatchJobOut` as a match: no post text), or null once the post was
+  deleted; `snapshot`, the copy of it (title, company, apply link and email, feed name); the
+  user's own match score or null; and `has_notes` / `has_draft`, never the text. The response models list every field and a
   test pins the key sets.
 - **Privacy.** The notes and the draft are the user's own words, so like the CV they are personal
   data: never logged, never sent to a provider, hidden from `repr`, absent from every list and every
@@ -299,7 +300,8 @@ and moves the card. A job nobody acted on is "new": it has no application, so `n
 Nothing is stored or sent; the user edits the text and saves what they keep with
 `PATCH /applications/{id}` (`email_draft`).
 
-- **Facts used:** the job's title, company and apply email, and the skills the CV and the job both
+- **Facts used:** the job's title, company and apply email (from the application's copy, without
+  the skills sentence, once the post was deleted), and the skills the CV and the job both
   name (`app/drafts/email.py::shared_skills`: the job's stack entries that the CV's skill list also
   has, compared through the technology dictionary, in the job's order, at most 8). The service
   (`services/draft_service.py`) selects only `Cv.skills`: never the CV text, and never the

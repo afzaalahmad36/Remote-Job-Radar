@@ -13,6 +13,7 @@ import {
   type ApplicationStatus,
   describeEvent,
   eventTime,
+  postOf,
   STATUS_LABEL,
   STATUS_ORDER,
 } from "@/lib/applications";
@@ -25,20 +26,26 @@ type State = { detail: ApplicationDetail } | { problem: string } | { gone: true 
 
 function Job({ detail }: { detail: ApplicationDetail }) {
   const { job, score } = detail;
+  const post = postOf(detail);
   const facts = [
-    job.company,
-    job.remote_policy && REMOTE[job.remote_policy],
-    job.seniority && SENIORITY[job.seniority],
-    salary(job),
+    post.company,
+    job?.remote_policy && REMOTE[job.remote_policy],
+    job?.seniority && SENIORITY[job.seniority],
+    job && salary(job),
     score !== null && `Match score ${score}`,
   ].filter(Boolean);
-  const links = [safeWebLink(job.apply_url), safeMailLink(job.apply_email)].filter(
+  const links = [safeWebLink(post.applyUrl), safeMailLink(post.applyEmail)].filter(
     (link) => link !== null,
   );
   return (
     <header>
-      <h1 className="text-2xl font-semibold break-words">{job.title ?? "Untitled job"}</h1>
+      <h1 className="text-2xl font-semibold break-words">{post.title}</h1>
       <p className="mt-1 break-words text-slate-700">{facts.join(" · ")}</p>
+      {post.deleted && (
+        <p className="mt-2 rounded bg-slate-200 px-3 py-2 break-words">
+          {post.deleted}. This is what your application kept: the title, company and apply contact.
+        </p>
+      )}
       {links.length > 0 && (
         <p className="mt-2 flex flex-wrap gap-4">
           {links.map((link) => (
@@ -129,7 +136,10 @@ function Standing({
       </p>
       {confirming && (
         <div role="alert" className="mt-2 rounded bg-amber-100 px-3 py-2">
-          <p>Stop tracking this job? Your notes, draft and history are deleted. The job stays.</p>
+          <p>
+            Stop tracking this job? Your notes, draft and history are deleted.
+            {detail.job && " The job stays."}
+          </p>
           <p className="mt-2 flex gap-4">
             <button type="button" className="underline" disabled={busy} onClick={remove}>
               Yes, delete them
@@ -211,7 +221,7 @@ export function ApplicationView({ id }: { id: string }) {
       <ApplicationDraft
         id={id}
         saved={detail.email_draft}
-        applyEmail={detail.job.apply_email}
+        applyEmail={postOf(detail).applyEmail}
         onSaved={update}
       />
       <section aria-labelledby="history-heading">

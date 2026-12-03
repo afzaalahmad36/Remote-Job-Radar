@@ -19,6 +19,13 @@ const application = (changes: Partial<ApplicationDetail> = {}): ApplicationDetai
   id: ID,
   status: "shortlisted",
   score: 72,
+  snapshot: {
+    title: "Backend Engineer",
+    company: "Acme Corp",
+    apply_url: null,
+    apply_email: "jobs@acme.example",
+    source_name: "Invented feed",
+  },
   has_notes: false,
   has_draft: false,
   created_at: AT,
@@ -245,9 +252,49 @@ describe("the draft", () => {
   });
 
   it("offers no mail link for a job without an apply email", async () => {
-    const job = { ...application().job, apply_email: null };
+    const job = { ...application().job!, apply_email: null };
     await open({ email_draft: text, job });
 
     expect(screen.queryByRole("link", { name: "Open in mail" })).toBeNull();
+  });
+});
+
+describe("a deleted post", () => {
+  const gone = {
+    job: null,
+    score: null,
+    snapshot: {
+      title: "Backend Engineer",
+      company: "Acme Corp",
+      apply_url: "https://example.com/apply",
+      apply_email: "jobs@acme.example",
+      source_name: "Invented feed",
+    },
+  };
+
+  it("shows the saved copy, says the post is gone, and keeps notes and history", async () => {
+    await open({ ...gone, notes: "call on Monday" });
+
+    expect(screen.getByText(/^Post deleted, from Invented feed\./)).toBeDefined();
+    expect(screen.getByText("Acme Corp")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Email jobs@acme.example" })).toBeDefined();
+    expect(screen.getByRole("link", { name: /Apply on/ })).toBeDefined();
+    expect(field("Notes").value).toBe("call on Monday");
+    expect(screen.getByText(/Started tracking as Shortlisted/)).toBeDefined();
+  });
+
+  it("opens the mail program with the saved address", async () => {
+    await open({ ...gone, email_draft: "Subject: Hi\n\nBody" });
+
+    const link = screen.getByRole("link", { name: "Open in mail" });
+    expect(link.getAttribute("href")).toBe("mailto:jobs@acme.example?subject=Hi&body=Body");
+  });
+
+  it("does not claim the job stays when tracking stops", async () => {
+    await open(gone);
+
+    click("Stop tracking");
+
+    expect(screen.getByRole("alert").textContent).not.toContain("The job stays");
   });
 });

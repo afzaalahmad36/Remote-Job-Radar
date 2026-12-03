@@ -59,6 +59,22 @@ export function draftText(draft: Pick<Draft, "subject" | "body">): string {
 export const applicationAddress = (id: string): string => `/applications/${id}`;
 
 /**
+ * What to show about the post: the job while it exists, otherwise the copy the application kept.
+ * `deleted` says the second case, or is null.
+ */
+export function postOf({ job, snapshot }: Pick<Application, "job" | "snapshot">) {
+  const post = job ?? snapshot;
+  const from = job ? null : snapshot.source_name;
+  return {
+    title: post.title ?? (from ? `Untitled post from ${from}` : "Untitled job"),
+    company: post.company,
+    applyUrl: post.apply_url,
+    applyEmail: post.apply_email,
+    deleted: job ? null : from ? `Post deleted, from ${from}` : "Post deleted",
+  };
+}
+
+/**
  * A link that opens the user's mail program with the text as it stands in the editor, or null when
  * the job has no address we would link to. A first line "Subject: ..." becomes the subject.
  */
