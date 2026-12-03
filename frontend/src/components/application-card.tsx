@@ -1,11 +1,13 @@
 "use client";
 
 // One card of the board. Everything from the post is shown as plain text (React escapes it).
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import {
   type Application,
+  applicationAddress,
   type ApplicationStatus,
   STATUS_LABEL,
   STATUS_ORDER,
@@ -46,7 +48,11 @@ export function ApplicationCard({ application, onMoved, onGone }: Props) {
 
   return (
     <article aria-label={title} className="rounded border border-slate-300 bg-white p-3">
-      <h3 className="font-semibold break-words">{title}</h3>
+      <h3 className="font-semibold break-words">
+        <Link className="underline" href={applicationAddress(application.id)}>
+          {title}
+        </Link>
+      </h3>
       {job.company && <p className="text-sm break-words text-slate-700">{job.company}</p>}
       <p className="mt-1 text-sm text-slate-700">
         {score === null ? "Not scored" : `Match score ${score}`}

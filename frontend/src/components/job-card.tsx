@@ -5,6 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { TrackButton } from "@/components/track-button";
 import { callOurApi } from "@/lib/browser-api";
 import { EXTRACTION, type Job } from "@/lib/jobs";
 import { postedDate, REMOTE, salary, SENIORITY } from "@/lib/matches/format";
@@ -105,6 +106,12 @@ export function JobCard({ job, sourceName }: { job: Job; sourceName?: string }) 
           {job.raw_text}
         </pre>
       )}
+      <TrackButton
+        jobId={job.id}
+        title={job.title ?? "Untitled post"}
+        applicationId={job.application_id}
+        status={job.application_status}
+      />
       {job.extraction_status === "extraction_failed" && <Retry jobId={job.id} />}
     </article>
   );

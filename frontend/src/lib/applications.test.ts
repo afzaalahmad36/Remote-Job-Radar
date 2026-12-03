@@ -6,6 +6,7 @@ import {
   draftText,
   eventTime,
   groupByStatus,
+  mailtoLink,
   STATUS_LABEL,
   STATUS_ORDER,
   truncationNote,
@@ -70,6 +71,40 @@ describe("draftText", () => {
       "Subject: Application: Dev\n\nHello,\n\nBye",
     );
   });
+});
+
+describe("mailtoLink", () => {
+  const parts = (link: string) => new URLSearchParams(link.slice(link.indexOf("?") + 1));
+
+  it("takes the subject from the first line and the rest as the body", () => {
+    const link = mailtoLink("jobs@acme.example", "Subject: Application: Dev\n\nHello,\nBye")!;
+
+    expect(link.startsWith("mailto:jobs@acme.example?subject=")).toBe(true);
+    expect(parts(link).get("subject")).toBe("Application: Dev");
+    expect(parts(link).get("body")).toBe("Hello,\r\nBye");
+  });
+
+  it("puts the whole text in the body when it has no subject line", () => {
+    const link = mailtoLink("jobs@acme.example", "Hello")!;
+
+    expect(parts(link).has("subject")).toBe(false);
+    expect(parts(link).get("body")).toBe("Hello");
+  });
+
+  it("cannot be made to add a recipient or a header from the text", () => {
+    const link = mailtoLink("jobs@acme.example", "Subject: a&bcc=x@evil.example\n\n&cc=y#z")!;
+
+    expect([...parts(link).keys()]).toEqual(["subject", "body"]);
+    expect(link).not.toContain("&bcc=");
+    expect(link).not.toContain("#");
+  });
+
+  it.each([null, "", "a@b.example?bcc=x@evil.example", "a@b.example, c@d.example", "not mail"])(
+    "offers no link for the address %j",
+    (address) => {
+      expect(mailtoLink(address, "Hello")).toBeNull();
+    },
+  );
 });
 
 describe("describeEvent", () => {
