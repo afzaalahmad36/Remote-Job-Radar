@@ -46,7 +46,8 @@ test("the demo account sees its ranked matches and why each got its score", asyn
   await expect(cards.first()).toBeVisible({ timeout: 90_000 });
   await expect(page.getByText("Scores are updating")).toHaveCount(0, { timeout: 90_000 });
 
-  // Best first, and without an embedding model every score says it is skills only.
+  // Best first. Without an embedding model the page says once that scores are skills only, and
+  // no card repeats it.
   const scores = async () =>
     (await cards.locator("p:has-text('match score') span:first-child").allTextContents()).map(
       Number,
@@ -54,7 +55,8 @@ test("the demo account sees its ranked matches and why each got its score", asyn
   const all = await scores();
   expect(all.length).toBeGreaterThan(1);
   expect(all).toEqual([...all].sort((a, b) => b - a));
-  await expect(cards.first().getByRole("list", { name: "Warnings" })).toContainText("Skills only");
+  await expect(page.getByText("Scores use skills only because embeddings are off.")).toBeVisible();
+  await expect(page.getByText("Limited information")).toHaveCount(0);
 
   const first = cards.first();
   await first.getByRole("button", { name: "Why this score?" }).click();

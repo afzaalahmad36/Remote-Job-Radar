@@ -298,3 +298,47 @@ describe("a deleted post", () => {
     expect(screen.getByRole("alert").textContent).not.toContain("The job stays");
   });
 });
+
+describe("leaving with unsaved text", () => {
+  const held = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it.each(["Notes", "Email draft"] as const)(
+    "is warned about while the %s changed",
+    async (name) => {
+      await open();
+      expect(held()).toBe(false);
+
+      type(name, "not saved yet");
+      expect(held()).toBe(true);
+
+      type(name, "");
+      expect(held()).toBe(false);
+    },
+  );
+
+  it("is no longer warned about once saved", async () => {
+    await open();
+    type("Notes", "call on Monday");
+    fetchMock.mockResolvedValueOnce(json(200, application({ notes: "call on Monday" })));
+
+    click("Save notes");
+
+    await screen.findByText("Saved your notes.");
+    expect(held()).toBe(false);
+  });
+
+  it("is still warned about when saving failed", async () => {
+    await open();
+    type("Notes", "call on Monday");
+    fetchMock.mockResolvedValueOnce(json(422, { code: "invalid_input" }));
+
+    click("Save notes");
+
+    await screen.findByRole("alert");
+    expect(held()).toBe(true);
+  });
+});

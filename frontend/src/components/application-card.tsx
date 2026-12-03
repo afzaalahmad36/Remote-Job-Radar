@@ -50,7 +50,7 @@ export function ApplicationCard({ application, onMoved, onGone }: Props) {
   return (
     <article aria-label={title} className="rounded border border-slate-300 bg-white p-3">
       <h3 className="font-semibold break-words">
-        <Link className="underline" href={applicationAddress(application.id)}>
+        <Link className="inline-block py-0.5 underline" href={applicationAddress(application.id)}>
           {title}
         </Link>
       </h3>

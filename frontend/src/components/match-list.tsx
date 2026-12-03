@@ -9,7 +9,7 @@ import { Pager } from "@/components/pager";
 import { ScoringStatus } from "@/components/scoring-status";
 import { callOurApi } from "@/lib/browser-api";
 import { type Filters, filtersAddress, matchesPath, PAGE_SIZE } from "@/lib/matches/filters";
-import type { MatchPage } from "@/lib/matches/format";
+import { embeddingsNotice, type MatchPage } from "@/lib/matches/format";
 import { messageFor } from "@/lib/messages";
 
 type State = { page: MatchPage } | { problem: string } | null; // null: still loading
@@ -32,8 +32,7 @@ function Empty({ page, filters }: { page: MatchPage; filters: Filters }) {
   const narrowed = filters.min !== null || Boolean(filters.source) || filters.page > 1;
   return (
     <p>
-      No matches to show.{" "}
-      {!filters.all && "Jobs that fail your preferences are hidden. "}
+      No matches to show. {!filters.all && "Jobs that fail your preferences are hidden. "}
       {narrowed && (
         <Link className="underline" href="/">
           Clear the filters
@@ -85,6 +84,7 @@ export function MatchList({ filters }: { filters: Filters }) {
   }
 
   const { page } = state;
+  const notice = embeddingsNotice(page);
   return (
     <>
       <ScoringStatus scoring={page.scoring} onChange={reload} />
@@ -95,10 +95,11 @@ export function MatchList({ filters }: { filters: Filters }) {
           <p role="status" className="text-sm text-slate-600">
             {page.total} {page.total === 1 ? "match" : "matches"}
           </p>
+          {notice && <p className="mt-2 rounded bg-slate-200 px-3 py-2 text-sm">{notice}</p>}
           <ul className="mt-3 space-y-4">
             {page.items.map((match) => (
               <li key={match.job.id}>
-                <MatchCard match={match} />
+                <MatchCard match={match} embeddingsEnabled={page.scoring.embeddings_enabled} />
               </li>
             ))}
           </ul>

@@ -30,23 +30,47 @@ const PERIOD: Record<NonNullable<Job["salary_period"]>, string> = {
   hour: "hour",
 };
 
-const WARNINGS: Record<NoteCode, string> = {
-  no_embedding: "Skills only",
+// Both mean the post's text played no part: the score is the share of listed skills the CV has.
+// (`not_english` is a word-ratio guess, and short English posts can fail it.)
+type LimitedCode = "no_embedding" | "not_english";
+const isLimited = (code: NoteCode): code is LimitedCode =>
+  code === "no_embedding" || code === "not_english";
+
+export const LIMITED = "Limited information: skills only";
+
+const WARNINGS: Record<Exclude<NoteCode, LimitedCode>, string> = {
   filters_failed: "Fails a filter",
   no_job_stack: "No technologies listed",
   no_cv_skills: "Your CV has no skills",
-  not_english: "Not in English",
   skills_truncated: "Some skills not shown",
 };
 
-/** The short warnings of a list item. */
-export function warnings(match: Match): string[] {
+/**
+ * The short warnings of a list item. With embeddings off nearly every score is skills only, so the
+ * page says it once (`embeddingsNotice`) instead of flagging every card.
+ */
+export function warnings(match: Match, embeddingsEnabled: boolean): string[] {
   // null: the stored explanation cannot be read, which is not the same as "nothing to say".
   if (match.note_codes === null) {
     const failed = match.filters_failed ? [WARNINGS.filters_failed] : [];
     return [...failed, "Explanation outdated"];
   }
-  return match.note_codes.map((code) => WARNINGS[code]);
+  const others = match.note_codes.filter((code) => !isLimited(code)) as Exclude<
+    NoteCode,
+    LimitedCode
+  >[];
+  const limited = embeddingsEnabled && match.note_codes.some(isLimited);
+  return [...(limited ? [LIMITED] : []), ...others.map((code) => WARNINGS[code])];
+}
+
+/** What the page says once while embeddings are off, or null while they are on. */
+export function embeddingsNotice(page: MatchPage): string | null {
+  if (page.scoring.embeddings_enabled) return null;
+  // A score made before embeddings were switched off may still use a stored vector, so the plain
+  // claim is made only when every score on the page says it is skills only.
+  return page.items.every((match) => match.note_codes?.some(isLimited))
+    ? "Scores use skills only because embeddings are off."
+    : "Embeddings are off, so new jobs are scored on skills only.";
 }
 
 /** "USD 90,000–120,000 per year", or null when the post gives no amount. */

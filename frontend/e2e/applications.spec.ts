@@ -48,6 +48,25 @@ test("a job can be tracked, moved, noted, drafted and dropped again", async ({ p
   await expect(page.getByText(/Moved from Shortlisted to Applied/)).toBeVisible();
 
   await page.getByRole("textbox", { name: "Notes" }).fill(NOTE);
+
+  // Unsaved: a link inside the app and a reload both ask first.
+  const asked: string[] = [];
+  page.once("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.dismiss(); // stay
+  });
+  await open(page, "Jobs");
+  await expect(page.getByRole("textbox", { name: "Notes" })).toHaveValue(NOTE);
+  expect(new URL(page.url()).pathname).toBe(address);
+  page.once("dialog", (dialog) => {
+    asked.push(dialog.type());
+    void dialog.accept(); // reload anyway: the unsaved text is lost
+  });
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Notes" })).toHaveValue("");
+  expect(asked).toEqual(["confirm", "beforeunload"]);
+
+  await page.getByRole("textbox", { name: "Notes" }).fill(NOTE);
   await page.getByRole("button", { name: "Save notes" }).click();
   await expect(page.getByText("Saved your notes.")).toBeVisible();
 

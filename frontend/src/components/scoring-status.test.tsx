@@ -19,6 +19,7 @@ const scoring = (state: MatchPage["scoring"]["state"]): MatchPage["scoring"] => 
   failure_count: 0,
   max_attempts: 3,
   error: null,
+  embeddings_enabled: true,
 });
 const apiSays = (state: MatchPage["scoring"]["state"]) =>
   fetchMock.mockImplementation(async () => json(200, scoring(state)));

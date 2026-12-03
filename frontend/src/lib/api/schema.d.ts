@@ -983,6 +983,8 @@ export interface components {
          * @description Whether the stored matches are current. Counters and a fixed code, nothing else.
          */
         ScoringOut: {
+            /** Embeddings Enabled */
+            embeddings_enabled: boolean;
             /** Error */
             error: string | null;
             /** Failure Count */

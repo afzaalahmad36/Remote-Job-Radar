@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useLeaveWarning } from "@/lib/unsaved";
+
 import { SessionGate } from "./session-gate";
 
 const router = { replace: vi.fn() }; // one object, as in Next.js: the effect depends on it
@@ -80,5 +82,41 @@ describe("SessionGate", () => {
 
     expect((await screen.findByRole("alert")).textContent).toContain("did not work");
     expect(router.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("signing out with unsaved text", () => {
+  function Editor() {
+    useLeaveWarning(true);
+    return <p>editor</p>;
+  }
+
+  async function openAndSignOut(answer: boolean) {
+    const confirm = vi.fn(() => answer);
+    vi.stubGlobal("confirm", confirm);
+    fetchMock
+      .mockResolvedValueOnce(signedIn())
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    render(
+      <SessionGate>
+        <Editor />
+      </SessionGate>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    return confirm;
+  }
+
+  it("stays signed in when the user does not want to lose it", async () => {
+    const confirm = await openAndSignOut(false);
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1); // no sign-out request
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("signs out when the user agrees", async () => {
+    await openAndSignOut(true);
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
   });
 });

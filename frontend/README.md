@@ -36,6 +36,10 @@ in is refused.
 - `smoke.spec.ts`: pages load, with no backend at all.
 - `session.spec.ts`: sessions in the production build, against the stand-in `stub-api.mjs`. One
   test waits 31 seconds on purpose.
+- `phone.spec.ts`: the applications board and one application on a 375px screen, against the real
+  stack: no sideways scrolling, stacked columns, controls of at least 24 by 24 pixels (WCAG 2.2 AA)
+  and axe. Set `PHONE_SHOTS` to a folder to get pictures, because only a person can say how it
+  looks.
 - `stack.spec.ts`, `matches.spec.ts`, `profile.spec.ts`, `sources.spec.ts` and
   `applications.spec.ts`: against a real stack
   (API, worker and database). They run only when `E2E_API_URL` is set and the demo account was seeded with
@@ -46,8 +50,12 @@ in is refused.
 
 ## The match list
 
-- **Score:** a rank for your CV, not a probability. The warnings under it (such as "Skills only")
-  say how it was made; see [docs/MATCHING.md](../docs/MATCHING.md).
+- **Score:** a rank for your CV, not a probability. The warnings under it say how it was made; see
+  [docs/MATCHING.md](../docs/MATCHING.md).
+- **"Limited information: skills only"** marks a score the post's text played no part in (stored
+  notes `no_embedding` or `not_english`). With embeddings off (`scoring.embeddings_enabled`) the
+  page says so once instead of on every card. The badge only labels such scores: it does **not**
+  fix the scoring defect that lets a short post reach 100.
 - **Not every job is listed.** A job with nothing to compare (without an embedding model, one that
   lists no technologies) has no score, and jobs that fail your preferences are hidden unless asked.
 - **Filters** (minimum score, source, jobs that fail your preferences) are kept in the address.
@@ -77,7 +85,10 @@ in is refused.
 - **Board** (`/applications`): a column per status, up to the 100 most recently changed. "Move to"
   changes the status; there is no drag-and-drop.
 - **One application:** notes and the email draft are saved separately, each with its own button.
-  Leaving the page discards what was not saved. "Write a draft" fills the editor from the API's
+  Nothing is saved by itself, and leaving with unsaved text asks first (reload, closing the tab,
+  links in the app, Sign out). It does **not** ask when you use the browser's Back or Forward
+  buttons inside the app (the App Router offers no supported way to stop them), nor when an ended
+  session sends you to sign in: the text is lost then. "Write a draft" fills the editor from the API's
   template; "Open in mail" is built from the editor's text, for one plain apply address only. A very
   long draft may not fit a mail link in every mail program: use Copy then.
 - **A deleted post** (its feed was deleted) leaves the application: the card and the page say

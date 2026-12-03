@@ -7,6 +7,7 @@ import { useState } from "react";
 import type { ApplicationDetail } from "@/lib/applications";
 import { callOurApi } from "@/lib/browser-api";
 import { messageFor } from "@/lib/messages";
+import { useLeaveWarning } from "@/lib/unsaved";
 
 interface Props {
   id: string;
@@ -25,6 +26,7 @@ export function SaveText({ id, field, what, text, saved, limit, onSaved }: Props
   const [problem, setProblem] = useState("");
   const changed = text !== (saved ?? "");
   const tooLong = text.length > limit;
+  useLeaveWarning(changed);
 
   async function save() {
     setBusy(true);

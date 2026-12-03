@@ -9,6 +9,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { components } from "@/lib/api/schema";
 import { callOurApi } from "@/lib/browser-api";
 import { errorCode, messageFor } from "@/lib/messages";
+import { confirmLeave } from "@/lib/unsaved";
 
 type User = components["schemas"]["UserRead"];
 type State = { user: User } | { problem: string } | null; // null: still loading
@@ -76,6 +77,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   }
 
   async function signOut() {
+    if (!confirmLeave()) return; // a button, so no link click to catch
     const next = await requestSignOut();
     if (next) router.replace(next);
     else setState({ problem: SIGN_OUT_FAILED });
@@ -85,7 +87,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
     <>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
         <span className="font-semibold">Remote Job Radar</span>
-        <nav aria-label="Main" className="flex flex-wrap gap-4">
+        {/* Each link at least 24px wide, so a short one such as "CV" can be tapped. */}
+        <nav aria-label="Main" className="flex flex-wrap gap-4 [&>a]:min-w-6 [&>a]:text-center">
           <Link className="underline" href="/">
             Matches
           </Link>
