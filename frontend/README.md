@@ -1,7 +1,7 @@
-# Web dashboard (Phase 6)
+# Web dashboard (Phases 5 and 6)
 
 Next.js (App Router), TypeScript and Tailwind. Register, sign in, sign out, the list of ranked
-matches, jobs, sources, the CV page and preferences. The browser never calls the API; the Next.js server does.
+matches, jobs, the applications board, sources, the CV page and preferences. The browser never calls the API; the Next.js server does.
 
 ## Run it with Docker
 
@@ -36,7 +36,8 @@ in is refused.
 - `smoke.spec.ts`: pages load, with no backend at all.
 - `session.spec.ts`: sessions in the production build, against the stand-in `stub-api.mjs`. One
   test waits 31 seconds on purpose.
-- `stack.spec.ts`, `matches.spec.ts`, `profile.spec.ts` and `sources.spec.ts`: against a real stack
+- `stack.spec.ts`, `matches.spec.ts`, `profile.spec.ts`, `sources.spec.ts` and
+  `applications.spec.ts`: against a real stack
   (API, worker and database). They run only when `E2E_API_URL` is set and the demo account was seeded with
   `--demo-password` (see the root README). They leave a `web-e2e-...` account behind, use only the
   invented CV of `tests/fixtures/cv`, and **delete the demo account's CV and preferences**.
@@ -64,11 +65,24 @@ in is refused.
   have no "per year" or "per hour" there: the endpoint does not send the period.
 - **Sources** are RSS feeds (Telegram is not built). The API refuses unsafe addresses, such as
   private network ones; the page words that refusal itself.
-- **Deleting a feed** also deletes its jobs and their scores. Pausing keeps them; a paused feed can
+- **Deleting a feed** also deletes its jobs, their scores and the applications tracking them.
+  Pausing keeps them; a paused feed can
   still be synced by hand.
 - **Sync now** only queues a sync, so the page checks for about a minute. A sync that fails the same
   way as the one before changes nothing on the source, so the page cannot tell it finished and says
   "No new result yet".
+
+## Applications
+
+- **Track** on a match or job card starts an application; a tracked card links to it.
+- **Board** (`/applications`): a column per status, up to the 100 most recently changed. "Move to"
+  changes the status; there is no drag-and-drop.
+- **One application:** notes and the email draft are saved separately, each with its own button.
+  Leaving the page discards what was not saved. "Write a draft" fills the editor from the API's
+  template; "Open in mail" is built from the editor's text, for one plain apply address only. A very
+  long draft may not fit a mail link in every mail program: use Copy then.
+- Nothing is ever sent by the app. Notes and drafts are personal data: kept in the page's memory
+  only, never in browser storage, the address or a log.
 
 ## CV, skills and preferences
 

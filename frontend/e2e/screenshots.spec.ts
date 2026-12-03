@@ -52,6 +52,12 @@ test("take the screenshots of docs/demo", async ({ page, request }) => {
   await expect(card.getByText("How the score was made")).toBeVisible();
   await card.screenshot({ path: `${OUT}07-web-explanation.png`, animations: "disabled" });
 
+  // The board with the invented applications of the seed script: wide enough for all six columns.
+  await page.setViewportSize({ width: 1880, height: 620 });
+  await open(page, "Applications");
+  await expect(page.getByRole("heading", { name: "Rejected (1)" })).toBeVisible();
+  await shot(page, "09-web-board");
+
   await page.setViewportSize({ width: 1100, height: 600 });
   await open(page, "Sources");
   await expect(page.getByRole("heading", { name: "Demo feed (invented posts)" })).toBeVisible();

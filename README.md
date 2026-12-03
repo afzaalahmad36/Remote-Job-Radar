@@ -15,9 +15,9 @@ and a written explanation. The CV is processed locally and **never reaches a hos
 > The two extraction numbers use different label sets on purpose and are both reported; details,
 > method and limits are in [Results](#results).
 
-This is a portfolio project, built phase by phase with tests alongside each feature. Phases 1 to 4
-and 6 are done (API, auth, ingestion, extraction, CV, embeddings, matching and the web dashboard);
-application tracking is next ([what is not built](#what-is-not-built)).
+This is a portfolio project, built phase by phase with tests alongside each feature. Phases 1 to 6
+are done (API, auth, ingestion, extraction, CV, embeddings, matching, application tracking and the
+web dashboard); hardening and deployment are next ([what is not built](#what-is-not-built)).
 
 ![One job's score explained in the dashboard: the skills the CV has, the one it is missing, and the filters](docs/demo/07-web-explanation.png)
 
@@ -91,8 +91,13 @@ to the LLM client is enforced by code and tests, not by convention: see [Privacy
 - **Matching**: embeddings (`bge-small-en-v1.5` via fastembed, pgvector) plus skill coverage plus
   hard filters give a 0-100 score with an explanation of what matched, what is missing and which
   filter applied. Scores are computed in the background, stored, and only read by the API.
-- **Dashboard**: ranked matches with the reasons, jobs, sources, the CV and preferences. The
-  browser talks only to the Next.js server, never to the API ([frontend/](frontend/README.md)).
+- **Applications**: track a job, move it across a board (shortlisted to offer or rejected), keep
+  notes and a history, and edit an email draft made from a template. The app never sends email.
+- **Dashboard**: ranked matches with the reasons, jobs, the applications board, sources, the CV and
+  preferences. The browser talks only to the Next.js server, never to the API
+  ([frontend/](frontend/README.md)).
+
+![The applications board with invented jobs: one column per status, from shortlisted to rejected](docs/demo/09-web-board.png)
 - **Honest evaluation**: both extraction and matching were measured against fixed, written-down
   pass rules, and the results are published even though both missed.
 - **Quality**: about 3,000 tests (unit and integration against a real Postgres, no real network),
@@ -316,17 +321,14 @@ transaction. A `pg_dump` backup contains the `cvs` table, so keep backups outsid
 1. **Stop stub posts topping the list.** Require a minimum amount of job information before a
    skills-only score can be high (see the note under [Matching](#matching)). That is a new
    `SCORER_VERSION` in a separate PR, with a new protocol, new sheets and new labels.
-2. **Application tracking and drafts** (Phase 5), with a board in the dashboard; drafts
-   template-based or from a local model only.
+2. **Hardening and deployment** (Phase 7): shared rate limits, observability and a live demo.
 
 ## What is not built
 
 - **Telegram ingestion.** The source type and interface exist; it needs a Telegram application and
   a user session, so it is deferred.
-- **Application drafts and the board.** You can track applications through the API (status,
-  notes, history) and ask for a template email draft for each (see
-  [docs/API_EXAMPLES.md](docs/API_EXAMPLES.md)), but there is no kanban board in the dashboard yet
-  (Phase 5). The app never sends email; a draft is a template, never a model.
+- **Sending email.** Drafts are templates you edit and send from your own mail program. The board
+  has no drag-and-drop: a card moves through a menu.
 - **Deployment.** Docker Compose only; no hosted demo (Phase 7). The upload rate limiter is
   in-process, so run one API process until it moves to Redis.
 - **A better ranking.** The matching evaluation failed; improving it needs a new scorer version and
@@ -340,7 +342,7 @@ transaction. A `pg_dump` backup contains the `cvs` table, so keep backups outsid
 | 2 | Auth, sources, RSS ingestion with dedupe | Done (Telegram deferred) |
 | 3 | Rules-first extraction, optional LLM, budgets, accuracy evaluation | Done (90% target not met) |
 | 4 | CV, embeddings, matching, evaluation, demo | Done (matching evaluation failed) |
-| 5 | Application tracker, its board in the dashboard, and email drafts | In progress (API and drafts built) |
+| 5 | Application tracker, its board in the dashboard, and email drafts | Done |
 | 6 | Next.js dashboard | Done |
 | 7 | Hardening, observability, deployment | Planned |
 
