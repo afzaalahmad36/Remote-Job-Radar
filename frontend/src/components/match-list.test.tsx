@@ -50,6 +50,7 @@ function page(items: Match[], changes: Partial<MatchPage> = {}): MatchPage {
     failure_count: 0,
     max_attempts: 3,
     error: null,
+    embeddings_enabled: true,
   };
   return { items, total: items.length, limit: 20, offset: 0, scoring, ...changes };
 }
@@ -78,7 +79,9 @@ describe("MatchList", () => {
         "Example Co · Remote · Senior · USD 90,000–120,000 per year · Posted 5 Nov 2026",
       ),
     ).toBeDefined();
-    expect(card.getByRole("list", { name: "Warnings" }).textContent).toBe("Skills only");
+    expect(card.getByRole("list", { name: "Warnings" }).textContent).toBe(
+      "Limited information: skills only",
+    );
     const skills = card.getByRole("list", { name: "Skills the job lists" });
     expect([...skills.children].map((item) => item.textContent)).toEqual([
       "Python",
@@ -114,7 +117,11 @@ describe("MatchList", () => {
   });
 
   it.each([
-    [page([], { scoring: { ...page([]).scoring, state: "no_cv" } }), NO_FILTERS, "Upload a CV to see matches."],
+    [
+      page([], { scoring: { ...page([]).scoring, state: "no_cv" } }),
+      NO_FILTERS,
+      "Upload a CV to see matches.",
+    ],
     [page([]), NO_FILTERS, "Jobs that fail your preferences are hidden"],
     [page([]), { min: 90, all: true, page: 1 }, "Clear the filters"],
   ])("explains an empty list", async (body, filters, words) => {
@@ -132,9 +139,7 @@ describe("MatchList", () => {
 
     expect(await screen.findByText("Page 2 of 3")).toBeDefined();
     expect(screen.getByRole("link", { name: "Previous" }).getAttribute("href")).toBe("/?min=50");
-    expect(screen.getByRole("link", { name: "Next" }).getAttribute("href")).toBe(
-      "/?min=50&page=3",
-    );
+    expect(screen.getByRole("link", { name: "Next" }).getAttribute("href")).toBe("/?min=50&page=3");
   });
 
   it("sends a lost session to sign in", async () => {
@@ -193,11 +198,13 @@ describe("wording", () => {
       ],
     });
 
-    expect(warnings(all)).toHaveLength(6);
-    expect(warnings(all).every(Boolean)).toBe(true);
-    expect(warnings(match({ note_codes: [] }))).toEqual([]);
-    expect(warnings(match({ note_codes: null }))).toEqual(["Explanation outdated"]);
-    expect(warnings(match({ note_codes: null, filters_failed: true }))).toEqual([
+    // The two "skills only" codes share one badge; with embeddings off it is not on the card.
+    expect(warnings(all, true)).toHaveLength(5);
+    expect(warnings(all, false)).toHaveLength(4);
+    expect(warnings(all, true).every(Boolean)).toBe(true);
+    expect(warnings(match({ note_codes: [] }), true)).toEqual([]);
+    expect(warnings(match({ note_codes: null }), true)).toEqual(["Explanation outdated"]);
+    expect(warnings(match({ note_codes: null, filters_failed: true }), true)).toEqual([
       "Fails a filter",
       "Explanation outdated",
     ]);
@@ -211,5 +218,61 @@ describe("wording", () => {
     [{ salary_currency: null, salary_period: null }, "90,000–120,000"],
   ])("words a salary %j", (changes, words) => {
     expect(salary(match({}, changes).job)).toBe(words);
+  });
+});
+
+describe("a score made from skills only", () => {
+  const OFF = "Scores use skills only because embeddings are off.";
+  const off = (items: Match[]) =>
+    page(items, { scoring: { ...page([]).scoring, embeddings_enabled: false } });
+  const second = match({ note_codes: ["no_embedding", "skills_truncated"] }, { id: "second" });
+
+  it.each(["no_embedding", "not_english"] as const)("is flagged on its card (%s)", (code) => {
+    expect(warnings(match({ note_codes: [code] }), true)).toEqual([
+      "Limited information: skills only",
+    ]);
+  });
+
+  it("is flagged once, next to the other warnings", () => {
+    const both = match({ note_codes: ["no_embedding", "not_english", "filters_failed"] });
+
+    expect(warnings(both, true)).toEqual(["Limited information: skills only", "Fails a filter"]);
+  });
+
+  it("is not claimed for a score that used the text, or an unreadable explanation", () => {
+    expect(warnings(match({ note_codes: ["no_job_stack"] }), true)).toEqual([
+      "No technologies listed",
+    ]);
+    expect(warnings(match({ note_codes: null }), true)).toEqual(["Explanation outdated"]);
+  });
+
+  it("with embeddings off is said once for the page, not on every card", async () => {
+    answer(off([match(), second]));
+
+    render(<MatchList filters={NO_FILTERS} />);
+
+    expect(await screen.findByText(OFF)).toBeDefined();
+    expect(screen.queryByText("Limited information: skills only")).toBeNull();
+    expect(screen.getByText("Some skills not shown")).toBeDefined(); // other warnings stay
+  });
+
+  it("claims less when a stored score used an embedding", async () => {
+    answer(off([match(), match({ note_codes: [] }, { id: "second" })]));
+
+    render(<MatchList filters={NO_FILTERS} />);
+
+    expect(
+      await screen.findByText("Embeddings are off, so new jobs are scored on skills only."),
+    ).toBeDefined();
+    expect(screen.queryByText(OFF)).toBeNull();
+  });
+
+  it("with embeddings on gets no page notice", async () => {
+    answer(page([match({ note_codes: ["not_english"] })]));
+
+    render(<MatchList filters={NO_FILTERS} />);
+
+    expect(await screen.findByText("Limited information: skills only")).toBeDefined();
+    expect(screen.queryByText(/embeddings are off/i)).toBeNull();
   });
 });

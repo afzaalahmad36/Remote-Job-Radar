@@ -8,8 +8,10 @@ from app.api_deps import (
     MatchQueueDep,
     PageDep,
     SessionDep,
+    SettingsDep,
     rate_limit_rescore,
 )
+from app.core.config import Settings
 from app.schemas.match import (
     MatchDetailOut,
     MatchJobOut,
@@ -25,7 +27,7 @@ from app.services.match_status_service import ScoringView
 router = APIRouter(prefix="/matches", tags=["matches"])
 
 
-def _scoring_out(view: ScoringView) -> ScoringOut:
+def _scoring_out(view: ScoringView, settings: Settings) -> ScoringOut:
     return ScoringOut(
         state=view.state,
         requested_at=view.requested_at,
@@ -33,6 +35,7 @@ def _scoring_out(view: ScoringView) -> ScoringOut:
         failure_count=view.failure_count,
         max_attempts=view.max_attempts,
         error=view.error,
+        embeddings_enabled=settings.embedding_provider != "none",
     )
 
 
@@ -41,6 +44,7 @@ async def list_matches(
     user: CurrentUserDep,
     session: SessionDep,
     page: PageDep,
+    settings: SettingsDep,
     min_score: Annotated[int | None, Query(ge=0, le=100)] = None,
     include_filtered: bool = False,
     source_id: uuid.UUID | None = None,
@@ -81,14 +85,16 @@ async def list_matches(
         total=data.total,
         limit=page.limit,
         offset=page.offset,
-        scoring=_scoring_out(data.scoring),
+        scoring=_scoring_out(data.scoring, settings),
     )
 
 
 @router.get("/status")
-async def get_scoring_status(user: CurrentUserDep, session: SessionDep) -> ScoringOut:
+async def get_scoring_status(
+    user: CurrentUserDep, session: SessionDep, settings: SettingsDep
+) -> ScoringOut:
     """Is scoring finished? A cheap read of the state, for polling after a CV upload."""
-    return _scoring_out(await match_query_service.get_scoring(session, user.id))
+    return _scoring_out(await match_query_service.get_scoring(session, user.id), settings)
 
 
 @router.post(
@@ -97,18 +103,20 @@ async def get_scoring_status(user: CurrentUserDep, session: SessionDep) -> Scori
     dependencies=[Depends(rate_limit_rescore)],
 )
 async def rescore(
-    user: CurrentUserDep, session: SessionDep, queue: MatchQueueDep
+    user: CurrentUserDep, session: SessionDep, queue: MatchQueueDep, settings: SettingsDep
 ) -> RescoreAcceptedOut:
     """Ask for your matches to be scored again (the scores also refresh by themselves after a CV,
     skills, preferences or job change). Returns 202: the run happens in the background; follow it
     with `GET /matches/status`. `status` is `queued`, `already_pending` or `already_running`. No
     CV: 404. If the queue is down: 503 and nothing was changed."""
     outcome, view = await match_query_service.request_rescore(session, queue, user.id)
-    return RescoreAcceptedOut(status=outcome, scoring=_scoring_out(view))
+    return RescoreAcceptedOut(status=outcome, scoring=_scoring_out(view, settings))
 
 
 @router.get("/{job_id}")
-async def get_match(job_id: uuid.UUID, user: CurrentUserDep, session: SessionDep) -> MatchDetailOut:
+async def get_match(
+    job_id: uuid.UUID, user: CurrentUserDep, session: SessionDep, settings: SettingsDep
+) -> MatchDetailOut:
     """The stored explanation of one match. 404 when the job is not yours, does not exist, or has
     no match yet (use `scoring` in the list to tell which)."""
     data = await match_query_service.get_match(session, user.id, job_id)
@@ -121,5 +129,5 @@ async def get_match(job_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
         updated_at=data.match.updated_at,
         reasons=data.reasons,
         note_messages=data.note_messages,
-        scoring=_scoring_out(data.scoring),
+        scoring=_scoring_out(data.scoring, settings),
     )

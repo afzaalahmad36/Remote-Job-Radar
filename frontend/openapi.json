@@ -1468,6 +1468,10 @@
       "ScoringOut": {
         "description": "Whether the stored matches are current. Counters and a fixed code, nothing else.",
         "properties": {
+          "embeddings_enabled": {
+            "title": "Embeddings Enabled",
+            "type": "boolean"
+          },
           "error": {
             "anyOf": [
               {
@@ -1521,7 +1525,8 @@
           "finished_at",
           "failure_count",
           "max_attempts",
-          "error"
+          "error",
+          "embeddings_enabled"
         ],
         "title": "ScoringOut",
         "type": "object"

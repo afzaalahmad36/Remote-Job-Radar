@@ -9,17 +9,21 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import Settings
 from app.core.security import verify_password
+from app.matching.embeddings import text_hash
 from app.models import (
     Application,
     ApplicationEvent,
     ApplicationStatus,
     ExtractionMethod,
     Job,
+    JobMatch,
     LlmEnrichment,
     Source,
     User,
 )
+from app.services.match_service import score_jobs_for_user
 from scripts import seed_demo
+from tests.integration.test_match_service import NOW, add_cv, make_settings, vector_of
 
 
 @pytest.fixture
@@ -145,3 +149,42 @@ async def test_seeding_leaves_an_application_the_user_changed_alone(
     async with demo_factory() as session:
         notes = set((await session.scalars(select(Application.notes))).all())
     assert notes == {"mine now"}
+
+
+async def test_every_short_demo_post_is_scored_with_a_note_the_dashboard_flags(
+    demo_factory: async_sessionmaker,  # type: ignore[type-arg]
+    settings: Settings,
+) -> None:
+    """The headline-only posts are English but too list-like to look it, so their embedding is
+    skipped (`not_english`) although embeddings are on. The match list calls such a score
+    "Limited information"; this pins the stored code it relies on."""
+    jobs = seed_demo.load_fixture()
+    short = {j.external_id for j in jobs if len(j.text) < 300}
+    await seed_demo.seed(demo_factory, jobs, settings=settings, password="a-test-pass-1")
+    scoring = make_settings()  # fake embeddings, so every job and the CV can have a vector
+    model = scoring.embedding_model_id
+    async with demo_factory() as session, session.begin():
+        user_id = await session.scalar(select(User.id).where(User.email == seed_demo.DEMO_EMAIL))
+        assert user_id is not None
+        await add_cv(session, user_id, skills=["Python", "React", "AWS", "SQL"])
+        stored = await session.scalars(select(Job).join(Source).where(Source.user_id == user_id))
+        for job in stored:
+            job.embedding = vector_of(job.raw_text, model)
+            job.embedding_model = model
+            job.embedding_text_hash = text_hash(model, job.raw_text)
+            job.embedded_at = NOW
+    async with demo_factory() as session:
+        await score_jobs_for_user(session, user_id, scoring)
+        await session.commit()
+    async with demo_factory() as session:
+        rows = await session.execute(
+            select(Job.external_id, JobMatch.reasons)
+            .join(JobMatch, JobMatch.job_id == Job.id)
+            .where(JobMatch.user_id == user_id)
+        )
+        notes = {external_id: reasons["notes"] for external_id, reasons in rows}
+
+    assert len(short) == 4 and short <= set(notes)
+    assert all("not_english" in notes[external_id] for external_id in short)
+    # Not every post: the badge would say nothing if it were on all of them.
+    assert any("not_english" not in found for found in notes.values())

@@ -421,7 +421,8 @@ If the queue is down the sweep logs one warning and stops; the next pass is the 
 
 `GET /matches` and `GET /matches/{job_id}` return the stored rows and a `scoring` object:
 `up_to_date`, `pending` (a request is open), `running`, `no_cv` or `failed`, with `requested_at`,
-`finished_at`, `failure_count`, `max_attempts` and a fixed `error` code. While a re-score is pending the
+`finished_at`, `failure_count`, `max_attempts`, a fixed `error` code and `embeddings_enabled`
+(whether this server embeds at all). While a re-score is pending the
 previous scores are returned unchanged, so a client can show them with an "updating" hint. After a new
 CV the old scores stay visible, flagged pending, until the run replaces or removes them. After a
 deleted CV the matches are gone at once and the state is `no_cv`.
@@ -951,4 +952,8 @@ synthetic Alex CV; not part of the evaluation of this section, whose results are
   a measured cause** of the result above.
 - Any fix (for example a minimum amount of job information before a skills-only score can be high)
   would be a new `SCORER_VERSION` in a separate PR, with a new protocol, new sheets and new labels.
+- Since 2026-12-03 the match list marks such a score "Limited information: skills only" (from the
+  stored notes `no_embedding` and `not_english`; with embeddings off it is one notice for the page).
+  **The badge does not fix the defect**: the scores and their order are unchanged, and a short post
+  that passes `looks_english`, or one too short to be judged, gets no badge.
 

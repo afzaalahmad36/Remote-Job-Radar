@@ -262,6 +262,8 @@ in the demo. It is a concrete example for the hypothesis that stub posts hurt th
 measured cause**. A fix (for example a minimum amount of job information before a skills-only score
 can be high) would be a new `SCORER_VERSION` in a separate PR with a new protocol, new sheets and new
 labels.
+Since then the match list marks such a score "Limited information: skills only"; the badge labels
+the defect and does **not** fix it.
 
 ### Method, in short
 

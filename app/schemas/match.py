@@ -28,6 +28,9 @@ class ScoringOut(BaseModel):
     failure_count: int  # failed runs in a row
     max_attempts: int  # after this many the sweep stops; POST /matches/rescore tries again
     error: str | None  # a fixed code such as "unexpected_error", never a message
+    # A setting of this server, not of the user. False: new jobs get no embedding, so their
+    # scores come from skills only.
+    embeddings_enabled: bool
 
 
 class MatchJobOut(BaseModel):

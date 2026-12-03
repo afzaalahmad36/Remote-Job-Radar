@@ -31,7 +31,13 @@ function Skills({ stack, missing }: { stack: string[]; missing: string[] }) {
   );
 }
 
-export function MatchCard({ match }: { match: Match }) {
+export function MatchCard({
+  match,
+  embeddingsEnabled,
+}: {
+  match: Match;
+  embeddingsEnabled: boolean;
+}) {
   const { job } = match;
   const facts = [
     job.company,
@@ -43,15 +49,13 @@ export function MatchCard({ match }: { match: Match }) {
   const links = [safeWebLink(job.apply_url), safeMailLink(job.apply_email)].filter(
     (link) => link !== null,
   );
-  const notes = warnings(match);
+  const notes = warnings(match, embeddingsEnabled);
 
   return (
     <article className="rounded border border-slate-300 p-4">
       <div className="flex items-start justify-between gap-3">
         <h2 className="text-lg font-semibold break-words">{job.title ?? "Untitled job"}</h2>
-        <p
-          className={`shrink-0 rounded px-3 py-1 text-center ${badgeColour(match.score)}`}
-        >
+        <p className={`shrink-0 rounded px-3 py-1 text-center ${badgeColour(match.score)}`}>
           <span className="block text-2xl font-semibold">{match.score}</span>
           <span className="block text-xs">match score</span>
         </p>

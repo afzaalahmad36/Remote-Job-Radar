@@ -408,6 +408,7 @@ def test_the_response_models_have_exactly_these_fields() -> None:
         "failure_count",
         "max_attempts",
         "error",
+        "embeddings_enabled",
     }
     assert set(MatchJobOut.model_fields) == {
         "id",

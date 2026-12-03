@@ -46,8 +46,12 @@ in is refused.
 
 ## The match list
 
-- **Score:** a rank for your CV, not a probability. The warnings under it (such as "Skills only")
-  say how it was made; see [docs/MATCHING.md](../docs/MATCHING.md).
+- **Score:** a rank for your CV, not a probability. The warnings under it say how it was made; see
+  [docs/MATCHING.md](../docs/MATCHING.md).
+- **"Limited information: skills only"** marks a score the post's text played no part in (stored
+  notes `no_embedding` or `not_english`). With embeddings off (`scoring.embeddings_enabled`) the
+  page says so once instead of on every card. The badge only labels such scores: it does **not**
+  fix the scoring defect that lets a short post reach 100.
 - **Not every job is listed.** A job with nothing to compare (without an embedding model, one that
   lists no technologies) has no score, and jobs that fail your preferences are hidden unless asked.
 - **Filters** (minimum score, source, jobs that fail your preferences) are kept in the address.
