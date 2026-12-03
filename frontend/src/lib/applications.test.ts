@@ -7,6 +7,7 @@ import {
   eventTime,
   groupByStatus,
   mailtoLink,
+  postOf,
   STATUS_LABEL,
   STATUS_ORDER,
   truncationNote,
@@ -130,5 +131,41 @@ describe("eventTime", () => {
 
   it("is empty for something that is not a date", () => {
     expect(eventTime("soon")).toBe("");
+  });
+});
+
+describe("postOf", () => {
+  const snapshot = {
+    title: "Old title",
+    company: "Old Co",
+    apply_url: null,
+    apply_email: "old@example.com",
+    source_name: "Invented feed",
+  };
+  const job = { title: "New title", company: null, apply_url: null, apply_email: null };
+
+  it("prefers the job while it exists, even where the copy says more", () => {
+    const post = postOf({ job: job as Application["job"], snapshot });
+
+    expect(post).toMatchObject({ title: "New title", company: null, applyEmail: null });
+    expect(post.deleted).toBeNull();
+  });
+
+  it("uses the copy once the job is gone", () => {
+    expect(postOf({ job: null, snapshot })).toMatchObject({
+      title: "Old title",
+      company: "Old Co",
+      applyEmail: "old@example.com",
+      deleted: "Post deleted, from Invented feed",
+    });
+  });
+
+  it("says something sensible with neither a title nor a feed name", () => {
+    const empty = { ...snapshot, title: null, source_name: null };
+
+    expect(postOf({ job: null, snapshot: empty })).toMatchObject({
+      title: "Untitled job",
+      deleted: "Post deleted",
+    });
   });
 });

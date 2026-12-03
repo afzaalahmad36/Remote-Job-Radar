@@ -13,13 +13,14 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import User
+from app.models import Source, User
 from app.models.application import MAX_DRAFT_CHARS, MAX_NOTES_CHARS
 from app.schemas.application import (
     ApplicationDetailOut,
     ApplicationEventOut,
     ApplicationOut,
     ApplicationPage,
+    ApplicationSnapshotOut,
     StatusCountsOut,
 )
 from app.schemas.match import MatchJobOut
@@ -344,6 +345,7 @@ def test_the_response_models_list_every_field() -> None:
         "id",
         "status",
         "job",
+        "snapshot",
         "score",
         "has_notes",
         "has_draft",
@@ -354,6 +356,13 @@ def test_the_response_models_list_every_field() -> None:
         "notes",
         "email_draft",
         "events",
+    }
+    assert set(ApplicationSnapshotOut.model_fields) == {
+        "title",
+        "company",
+        "apply_url",
+        "apply_email",
+        "source_name",
     }
     assert set(ApplicationEventOut.model_fields) == {"from_status", "to_status", "created_at"}
     assert set(ApplicationPage.model_fields) == {"items", "total", "limit", "offset", "counts"}
@@ -396,3 +405,63 @@ async def test_the_notes_and_the_draft_never_reach_a_list_a_log_or_an_error(
     assert CANARY not in listed.text  # a card carries only has_notes / has_draft
     assert too_long.status_code == 422 and CANARY not in too_long.text
     assert CANARY not in caplog.text
+
+
+# --- after the post is deleted ------------------------------------------------------------------
+
+
+async def delete_feeds(
+    client: AsyncClient, session: AsyncSession, headers: dict[str, str], user_id: uuid.UUID
+) -> None:
+    for source_id in await session.scalars(select(Source.id).where(Source.user_id == user_id)):
+        response = await client.delete(f"/api/v1/sources/{source_id}", headers=headers)
+        assert response.status_code == 204
+
+
+async def test_a_new_card_already_carries_the_copy_of_its_job(
+    db_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers, user_id = await signed_in(db_client, db_session)
+
+    created = await track(db_client, headers, await new_job(db_session, user_id))
+
+    assert created["job"]["title"] == created["snapshot"]["title"] is not None
+    assert created["snapshot"]["source_name"]
+
+
+async def test_deleting_the_feed_leaves_the_card_with_the_copy_and_no_job(
+    db_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers, user_id = await signed_in(db_client, db_session)
+    created = await track(db_client, headers, await new_job(db_session, user_id))
+    url = f"{APPLICATIONS}/{created['id']}"
+    await db_client.patch(url, headers=headers, json={"notes": "my note"})
+
+    await delete_feeds(db_client, db_session, headers, user_id)
+
+    listed = (await db_client.get(APPLICATIONS, headers=headers)).json()
+    [card] = listed["items"]
+    assert (card["job"], card["score"]) == (None, None)
+    assert card["snapshot"] == created["snapshot"]
+    assert card["has_notes"] is True
+    assert listed["total"] == 1 and listed["counts"]["shortlisted"] == 1
+    detail = (await db_client.get(url, headers=headers)).json()
+    assert detail["notes"] == "my note" and len(detail["events"]) == 1
+
+
+async def test_an_application_without_a_post_can_still_be_changed_and_deleted(
+    db_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers, user_id = await signed_in(db_client, db_session)
+    created = await track(db_client, headers, await new_job(db_session, user_id))
+    url = f"{APPLICATIONS}/{created['id']}"
+    await delete_feeds(db_client, db_session, headers, user_id)
+    other_headers, _ = await signed_in(db_client, db_session, "other@example.com")
+    assert (await db_client.get(url, headers=other_headers)).status_code == 404
+
+    moved = await db_client.patch(url, headers=headers, json={"status": "applied"})
+
+    assert moved.status_code == 200
+    assert moved.json()["status"] == "applied" and moved.json()["job"] is None
+    assert moved.json()["snapshot"] == created["snapshot"]  # nothing left to refresh it from
+    assert (await db_client.delete(url, headers=headers)).status_code == 204

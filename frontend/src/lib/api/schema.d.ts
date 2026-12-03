@@ -424,6 +424,8 @@ export interface paths {
         /**
          * Delete Source
          * @description Delete a source **and all jobs collected from it**. Prefer `PATCH is_active=false`.
+         *
+         *     Applications tracking those jobs stay, with a copy of the title, company and apply contact.
          */
         delete: operations["delete_source_api_v1_sources__source_id__delete"];
         options?: never;
@@ -518,11 +520,12 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            job: components["schemas"]["MatchJobOut"];
+            job: components["schemas"]["MatchJobOut"] | null;
             /** Notes */
             notes: string | null;
             /** Score */
             score: number | null;
+            snapshot: components["schemas"]["ApplicationSnapshotOut"];
             status: components["schemas"]["ApplicationStatus"];
             /**
              * Updated At
@@ -559,9 +562,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            job: components["schemas"]["MatchJobOut"];
+            job: components["schemas"]["MatchJobOut"] | null;
             /** Score */
             score: number | null;
+            snapshot: components["schemas"]["ApplicationSnapshotOut"];
             status: components["schemas"]["ApplicationStatus"];
             /**
              * Updated At
@@ -580,6 +584,22 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
+        };
+        /**
+         * ApplicationSnapshotOut
+         * @description The copy of the job the application keeps. It is all that is left once `job` is null.
+         */
+        ApplicationSnapshotOut: {
+            /** Apply Email */
+            apply_email: string | null;
+            /** Apply Url */
+            apply_url: string | null;
+            /** Company */
+            company: string | null;
+            /** Source Name */
+            source_name: string | null;
+            /** Title */
+            title: string | null;
         };
         /**
          * ApplicationStatus

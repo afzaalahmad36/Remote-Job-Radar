@@ -23,6 +23,13 @@ function card(
     id: ID,
     status,
     score: 72,
+    snapshot: {
+      title,
+      company: "Acme Corp",
+      apply_url: null,
+      apply_email: null,
+      source_name: "Invented feed",
+    },
     has_notes: false,
     has_draft: false,
     created_at: "2026-12-01T09:30:00Z",
@@ -216,5 +223,25 @@ describe("moving a card", () => {
     move("Backend Engineer", "offer");
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login?notice=session_ended"));
+  });
+});
+
+describe("a card whose post was deleted", () => {
+  it("keeps the saved title and company, says so and shows no score", async () => {
+    await open(card("Backend Engineer", "applied", { job: null, score: null, has_notes: true }));
+
+    const applied = column(/^Applied/);
+    expect(applied.getByRole("link", { name: "Backend Engineer" })).toBeDefined();
+    expect(applied.getByText("Acme Corp")).toBeDefined();
+    expect(
+      applied.getByText("Post deleted, from Invented feed · Notes saved"),
+    ).toBeDefined();
+    expect(applied.queryByText(/Match score|Not scored/)).toBeNull();
+  });
+
+  it("is named after its feed when the post had no title", async () => {
+    await open(card(null, "applied", { job: null, score: null }));
+
+    expect(screen.getByRole("link", { name: "Untitled post from Invented feed" })).toBeDefined();
   });
 });

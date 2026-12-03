@@ -51,12 +51,23 @@ class ApplicationUpdate(BaseModel):
         return self
 
 
+class ApplicationSnapshotOut(BaseModel):
+    """The copy of the job the application keeps. It is all that is left once `job` is null."""
+
+    title: str | None
+    company: str | None
+    apply_url: str | None
+    apply_email: str | None
+    source_name: str | None  # the feed the post came from
+
+
 class ApplicationOut(BaseModel):
     """One card of the board: no notes and no draft, only whether they exist."""
 
     id: uuid.UUID
     status: ApplicationStatus
-    job: MatchJobOut
+    job: MatchJobOut | None  # null once the post was deleted (with its feed)
+    snapshot: ApplicationSnapshotOut  # may lag behind `job` while that exists: prefer `job`
     score: int | None  # your match score for the job, or null when it has none
     has_notes: bool
     has_draft: bool

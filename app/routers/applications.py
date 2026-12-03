@@ -10,6 +10,7 @@ from app.schemas.application import (
     ApplicationEventOut,
     ApplicationOut,
     ApplicationPage,
+    ApplicationSnapshotOut,
     ApplicationUpdate,
     DraftOut,
     StatusCountsOut,
@@ -27,7 +28,14 @@ def _card(row: service.ApplicationRow) -> ApplicationOut:
     return ApplicationOut(
         id=row.application.id,
         status=row.application.status,
-        job=MatchJobOut.model_validate(row.job),
+        job=MatchJobOut.model_validate(row.job) if row.job is not None else None,
+        snapshot=ApplicationSnapshotOut(
+            title=row.application.job_title,
+            company=row.application.job_company,
+            apply_url=row.application.job_apply_url,
+            apply_email=row.application.job_apply_email,
+            source_name=row.application.job_source_name,
+        ),
         score=row.score,
         has_notes=row.has_notes,
         has_draft=row.has_draft,

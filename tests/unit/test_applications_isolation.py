@@ -16,6 +16,7 @@ APPLICATION_PATH = [
     APP / "models" / "application.py",
     APP / "schemas" / "application.py",
     APP / "services" / "application_service.py",
+    APP / "services" / "application_snapshot.py",
     APP / "services" / "draft_service.py",
     APP / "drafts" / "email.py",
 ]

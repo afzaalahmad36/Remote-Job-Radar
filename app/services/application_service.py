@@ -21,6 +21,7 @@ from app.core.exceptions import AlreadyTrackedError, NotFoundError
 from app.models import Application, ApplicationEvent, ApplicationStatus, Job, JobMatch
 from app.schemas.application import ApplicationUpdate
 from app.schemas.pagination import PageParams
+from app.services.application_snapshot import refresh_snapshots
 from app.services.job_service import get_owned_job
 
 
@@ -34,10 +35,11 @@ class Tracking:
 
 @dataclass(frozen=True)
 class ApplicationRow:
-    """One card: the application (without its text), its job and the job's score."""
+    """One card: the application (without its text), its job and the job's score. `job` is None
+    once the post was deleted; the application's own `job_*` fields are what is left of it."""
 
     application: Application
-    job: Job
+    job: Job | None
     score: int | None
     has_notes: bool
     has_draft: bool
@@ -83,6 +85,7 @@ async def create_application(
         if existing is None:
             raise  # not the duplicate we know about: let it be a 500, never hide it
         raise AlreadyTrackedError(existing) from None
+    await refresh_snapshots(session, Application.id == application.id)
     session.add(ApplicationEvent(application_id=application.id, to_status=status))
     await session.commit()
     return await _detail(session, user_id, application.id)
@@ -130,7 +133,8 @@ async def tracking_for_jobs(
             Application.user_id == user_id, Application.job_id.in_(job_ids)
         )
     )
-    return {job_id: Tracking(app_id, status) for job_id, app_id, status in rows}
+    # A row found by its job id has one; the test is for the type checker.
+    return {job_id: Tracking(app_id, status) for job_id, app_id, status in rows if job_id}
 
 
 async def get_application(
@@ -149,7 +153,8 @@ async def update_application(
     """Apply the fields the user sent. A new status adds one event, in the same transaction.
 
     The row is locked (`FOR UPDATE`) while it changes, so two moves at once are applied one after
-    the other and each event records the status that was really there before it.
+    the other and each event records the status that was really there before it. The copy of the
+    job is refreshed in the same transaction (extraction may have filled it in since).
     """
     application = await session.scalar(
         select(Application)
@@ -172,6 +177,7 @@ async def update_application(
             )
         )
         application.status = changes.status
+    await refresh_snapshots(session, Application.id == application.id)
     await session.commit()
     return await _detail(session, user_id, application_id)
 
@@ -191,8 +197,12 @@ async def delete_application(
 
 def _card_query() -> Select[Any]:
     """The card's columns. The notes and the draft are deferred (not loaded): a list needs only
-    to know whether they exist. The score is the user's own (a match row is per user and job) and
-    is NULL without a match (an outer join, which the column's type cannot say: hence `Any`)."""
+    to know whether they exist. The job is NULL once deleted, and the score (the user's own: a
+    match row is per user and job) NULL without a match: outer joins, which the column types
+    cannot say, hence `Any`.
+
+    `populate_existing` re-reads an application the session already holds: the copy of the job is
+    written by a bulk UPDATE, which does not change loaded objects."""
     return (
         select(
             Application,
@@ -201,17 +211,18 @@ def _card_query() -> Select[Any]:
             Application.notes.is_not(None),
             Application.email_draft.is_not(None),
         )
-        .join(Job, Job.id == Application.job_id)
+        .outerjoin(Job, Job.id == Application.job_id)
         .outerjoin(
             JobMatch,
             and_(JobMatch.job_id == Application.job_id, JobMatch.user_id == Application.user_id),
         )
         .options(defer(Application.notes), defer(Application.email_draft))
+        .execution_options(populate_existing=True)
     )
 
 
 def _row(
-    application: Application, job: Job, score: int | None, has_notes: bool, has_draft: bool
+    application: Application, job: Job | None, score: int | None, has_notes: bool, has_draft: bool
 ) -> ApplicationRow:
     return ApplicationRow(application, job, score, has_notes, has_draft)
 

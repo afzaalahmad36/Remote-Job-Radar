@@ -82,6 +82,9 @@ async def sync_source(
 async def delete_source(
     source_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
 ) -> Response:
-    """Delete a source **and all jobs collected from it**. Prefer `PATCH is_active=false`."""
+    """Delete a source **and all jobs collected from it**. Prefer `PATCH is_active=false`.
+
+    Applications tracking those jobs stay, with a copy of the title, company and apply contact.
+    """
     await source_service.delete_source(session, user.id, source_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

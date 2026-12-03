@@ -9,7 +9,13 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Application
-from tests.integration.test_applications_api import APPLICATIONS, POST, signed_in, track
+from tests.integration.test_applications_api import (
+    APPLICATIONS,
+    POST,
+    delete_feeds,
+    signed_in,
+    track,
+)
 from tests.integration.test_match_service import add_cv, add_job
 
 CV_CANARY = "CANARY-CV-TEXT-4471"
@@ -132,3 +138,47 @@ async def test_the_cv_text_and_the_notes_never_reach_the_draft_or_the_logs(
     for canary in (CV_CANARY, NOTES_CANARY):
         assert canary not in response.text
         assert canary not in caplog.text
+
+
+async def test_the_draft_still_works_from_the_copy_after_the_post_is_deleted(
+    db_client: AsyncClient, db_session: AsyncSession, caplog: Any
+) -> None:
+    headers, user_id = await signed_in(db_client, db_session)
+    await add_cv(db_session, user_id, skills=["Python"], body=f"Python developer. {CV_CANARY}")
+    application_id = await tracked_job(
+        db_client,
+        db_session,
+        headers,
+        user_id,
+        stack=["Python"],
+        title="Backend Engineer",
+        company="Acme Corp",
+        apply_email="jobs@acme.example",
+    )
+    url = f"{APPLICATIONS}/{application_id}"
+    await db_client.patch(url, headers=headers, json={"notes": NOTES_CANARY})
+    await delete_feeds(db_client, db_session, headers, user_id)
+
+    with caplog.at_level(logging.DEBUG):
+        response = await db_client.post(f"{url}/draft", headers=headers)
+
+    assert response.status_code == 200
+    draft = response.json()
+    assert "Backend Engineer position at Acme Corp" in draft["body"]
+    assert "My CV lists" not in draft["body"]  # the copy holds no stack
+    assert draft["mailto"].startswith("mailto:jobs@acme.example?subject=")
+    copy = (
+        await db_session.execute(
+            select(
+                Application.job_title,
+                Application.job_company,
+                Application.job_apply_url,
+                Application.job_apply_email,
+                Application.job_source_name,
+            )
+        )
+    ).one()
+    for canary in (CV_CANARY, NOTES_CANARY):
+        assert canary not in response.text
+        assert canary not in caplog.text
+        assert canary not in repr(tuple(copy))

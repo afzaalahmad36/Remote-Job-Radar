@@ -21,24 +21,30 @@ async def draft_email(
     """The draft for one of the user's applications, or NotFoundError.
 
     Someone else's application is the same error as a missing one. A user with no CV gets a draft
-    without the skills sentence.
+    without the skills sentence, and so does an application whose post was deleted: its copy of
+    the job holds no stack.
     """
-    job = (
+    found = (
         await session.execute(
-            select(Job.title, Job.company, Job.stack, Job.apply_email)
-            .join(Application, Application.job_id == Job.id)
+            select(
+                Application.job_title,
+                Application.job_company,
+                Application.job_apply_email,
+                Job.id,
+                Job.title,
+                Job.company,
+                Job.stack,
+                Job.apply_email,
+            )
+            .outerjoin(Job, Job.id == Application.job_id)
             .where(Application.id == application_id, Application.user_id == user_id)
         )
     ).first()
-    if job is None:
+    if found is None:
         raise NotFoundError("Application not found")
+    copy_title, copy_company, copy_email, job_id, title, company, stack, email = found
+    if job_id is None:
+        return render_email(DraftFacts(copy_title, copy_company, (), copy_email))
     # Only the skills column is selected: the CV's text is never loaded here.
     cv_skills = await session.scalar(select(Cv.skills).where(Cv.user_id == user_id))
-    return render_email(
-        DraftFacts(
-            job_title=job.title,
-            company=job.company,
-            shared_skills=shared_skills(job.stack, cv_skills or []),
-            apply_email=job.apply_email,
-        )
-    )
+    return render_email(DraftFacts(title, company, shared_skills(stack, cv_skills or []), email))

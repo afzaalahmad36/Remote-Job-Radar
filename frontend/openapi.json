@@ -61,7 +61,14 @@
             "type": "string"
           },
           "job": {
-            "$ref": "#/components/schemas/MatchJobOut"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchJobOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "notes": {
             "anyOf": [
@@ -85,6 +92,9 @@
             ],
             "title": "Score"
           },
+          "snapshot": {
+            "$ref": "#/components/schemas/ApplicationSnapshotOut"
+          },
           "status": {
             "$ref": "#/components/schemas/ApplicationStatus"
           },
@@ -98,6 +108,7 @@
           "id",
           "status",
           "job",
+          "snapshot",
           "score",
           "has_notes",
           "has_draft",
@@ -161,7 +172,14 @@
             "type": "string"
           },
           "job": {
-            "$ref": "#/components/schemas/MatchJobOut"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchJobOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "score": {
             "anyOf": [
@@ -173,6 +191,9 @@
               }
             ],
             "title": "Score"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/ApplicationSnapshotOut"
           },
           "status": {
             "$ref": "#/components/schemas/ApplicationStatus"
@@ -187,6 +208,7 @@
           "id",
           "status",
           "job",
+          "snapshot",
           "score",
           "has_notes",
           "has_draft",
@@ -229,6 +251,75 @@
           "counts"
         ],
         "title": "ApplicationPage",
+        "type": "object"
+      },
+      "ApplicationSnapshotOut": {
+        "description": "The copy of the job the application keeps. It is all that is left once `job` is null.",
+        "properties": {
+          "apply_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apply Email"
+          },
+          "apply_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apply Url"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "title",
+          "company",
+          "apply_url",
+          "apply_email",
+          "source_name"
+        ],
+        "title": "ApplicationSnapshotOut",
         "type": "object"
       },
       "ApplicationStatus": {
@@ -3010,7 +3101,7 @@
     },
     "/api/v1/sources/{source_id}": {
       "delete": {
-        "description": "Delete a source **and all jobs collected from it**. Prefer `PATCH is_active=false`.",
+        "description": "Delete a source **and all jobs collected from it**. Prefer `PATCH is_active=false`.\n\nApplications tracking those jobs stay, with a copy of the title, company and apply contact.",
         "operationId": "delete_source_api_v1_sources__source_id__delete",
         "parameters": [
           {

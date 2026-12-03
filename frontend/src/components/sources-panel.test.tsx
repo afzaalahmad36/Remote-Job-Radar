@@ -139,8 +139,12 @@ describe("pausing and deleting", () => {
     await open(source());
 
     click("Delete");
-    expect(screen.getByRole("alert").textContent).toContain("Every job collected from it");
-    expect(screen.getByRole("alert").textContent).toContain("application tracking it");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Its jobs and their scores are deleted",
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Applications you track stay on your board",
+    );
     click("Keep it");
     expect(fetchMock).toHaveBeenCalledTimes(1);
 

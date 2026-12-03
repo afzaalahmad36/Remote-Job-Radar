@@ -151,7 +151,7 @@ job-radar/
 | `llm_usage` | id, user_id (FK users, ON DELETE CASCADE), job_id (FK jobs, ON DELETE SET NULL, indexed), provider, model, prompt_version, outcome (short text code, see below), input_tokens / output_tokens / thought_tokens (nullable), created_at. One row per provider request, no post or response text. Indexed on (user_id, created_at) and created_at, for the daily and per-minute caps. Written by `services/llm_budget.py` (called by the enrichment service, which the `extract_job` task runs; rows appear only when a model may be asked). `outcome` values: `reserved` (the request is about to be made, or the worker died before filling in the result), `abandoned` (a `reserved` row the sweep gave up on; still counts), `ok`, `rate_limited` (429), `unavailable` (5xx), `timeout`, `invalid_response` (the reply was empty or failed validation), `rejected` (the provider refused the request with a 4xx status). Every outcome counts toward the caps except a deleted row (a request that never left) |
 | `job_matches` | id, user_id (FK users, ON DELETE CASCADE), job_id (FK jobs, ON DELETE CASCADE, indexed), score (`SMALLINT`, check 0-100), filters_failed (a hard filter failed: the score is capped and lists hide the row by default), missing_skills (`varchar(100)[]`, check at most 30), reasons (JSONB, the explanation, validated by `MatchReasons`), scorer_version, inputs_hash (SHA-256 of everything the score read), created_at, updated_at. **Unique:** (user_id, job_id). Indexed on (user_id, score) and job_id. Built (Phase 4, PR 4), see "Job scoring". |
 | `match_status` | user_id (PK, FK users, ON DELETE CASCADE), requested_seq + finished_seq (bigint counters: pending is `requested_seq > finished_seq`), requested_at, finished_at, running_since (cleared when a run ends; older than 5 minutes means the run died), queued_at (when the sweep last queued the user), fingerprint (scorer version + settings of the last finished run), failure_count (failed runs in a row, at most 3 before the sweep stops), last_error (a fixed code), last_candidates, last_written, created_at, updated_at. Counters, timestamps and codes only: no CV text, skills or notes. Built (Phase 4, PR 5). |
-| `applications` | id, user_id (FK users, ON DELETE CASCADE), job_id (FK jobs, ON DELETE CASCADE, indexed), status (enum `application_status`: shortlisted, applied, replied, interview, offer, rejected; no `new`, a job with no row is new), notes (at most 5,000 characters), email_draft (at most 10,000), created_at, updated_at. **Unique:** (user_id, job_id). Indexed on (user_id, status). Personal data: a custom `__repr__` hides the text. Built (Phase 5, PR 1), see "Applications". |
+| `applications` | id, user_id (FK users, ON DELETE CASCADE), job_id (FK jobs, **ON DELETE SET NULL**, nullable, indexed), job_title + job_company + job_apply_url + job_apply_email + job_source_name (the copy of the job that outlives it, written only by `services/application_snapshot.py`: when tracking starts, on every change to the application and just before its feed is deleted; check: a row without a job has a `job_source_name`; the apply email is a third party's address), status (enum `application_status`: shortlisted, applied, replied, interview, offer, rejected; no `new`, a job with no row is new), notes (at most 5,000 characters), email_draft (at most 10,000), created_at, updated_at. **Unique:** (user_id, job_id). Indexed on (user_id, status). Personal data: a custom `__repr__` hides the text. Built (Phase 5, PR 1), see "Applications". |
 | `application_events` | id, application_id (FK applications, ON DELETE CASCADE), from_status (NULL when tracking started), to_status, created_at (`clock_timestamp()`). The audit trail, written in the same transaction as the change; rows are only added. Indexed on (application_id, created_at). Built (Phase 5, PR 1). |
 
 Conventions: UUID primary keys, `created_at`/`updated_at` timestamps (UTC, timezone-aware), enums as Postgres enums, indexes on all foreign keys and on `jobs.created_at`, `job_matches.score`.
@@ -259,9 +259,14 @@ and moves the card. A job nobody acted on is "new": it has no application, so `n
 
 - **Tables** (migration `a4d7e19c2b60`): `applications` and `application_events`, see section 5.
   `status` is the Postgres enum `application_status` (`shortlisted`, `applied`, `replied`,
-  `interview`, `offer`, `rejected`). A user tracks a job once (unique `(user_id, job_id)`). Deleting
-  a job (for example with its source) or a user deletes the applications; deleting an application
-  deletes its events. The database also checks the sizes of `notes` (5,000 characters) and
+  `interview`, `offer`, `rejected`). A user tracks a job once (unique `(user_id, job_id)`).
+  **An application outlives its job** (migration `b7e4c1a9d352`): deleting a job (for example with
+  its source) sets `job_id` to NULL and leaves the application, its notes, draft and events, with
+  the copy of the job's title, company, apply link, apply email and feed name
+  (`services/application_snapshot.py`). Adding the same feed again does **not** re-link old
+  applications: its posts are new jobs, so a job tracked again appears on the board twice. The
+  downgrade refuses to run while any application has no job. Deleting a user deletes everything;
+  deleting an application deletes its events. The database also checks the sizes of `notes` (5,000 characters) and
   `email_draft` (10,000). There is no `sent_at`: the events say when a status was reached.
 - **Statuses move freely.** Any status may move to any other (a rejection can come at any stage, and
   a mistake can be undone); every real change adds one event in the same transaction, naming the
@@ -274,9 +279,10 @@ and moves the card. A job nobody acted on is "new": it has no application, so `n
   `offset` and `counts` for all six statuses, which ignore the filter so a board labels its columns
   from one request), `GET /{id}` (with the notes, the draft and the events, oldest first),
   `PATCH /{id}` (only the fields sent change; `notes` or `email_draft` null or blank clears it;
-  `status` cannot be null; an empty body is 422), `DELETE /{id}` (204). A card carries the job's
-  public fields (the same `MatchJobOut` as a match: no post text), the user's own match score or
-  null, and `has_notes` / `has_draft`, never the text. The response models list every field and a
+  `status` cannot be null; an empty body is 422), `DELETE /{id}` (204). A card carries `job`, the job's
+  public fields (the same `MatchJobOut` as a match: no post text), or null once the post was
+  deleted; `snapshot`, the copy of it (title, company, apply link and email, feed name); the
+  user's own match score or null; and `has_notes` / `has_draft`, never the text. The response models list every field and a
   test pins the key sets.
 - **Privacy.** The notes and the draft are the user's own words, so like the CV they are personal
   data: never logged, never sent to a provider, hidden from `repr`, absent from every list and every
@@ -294,7 +300,8 @@ and moves the card. A job nobody acted on is "new": it has no application, so `n
 Nothing is stored or sent; the user edits the text and saves what they keep with
 `PATCH /applications/{id}` (`email_draft`).
 
-- **Facts used:** the job's title, company and apply email, and the skills the CV and the job both
+- **Facts used:** the job's title, company and apply email (from the application's copy, without
+  the skills sentence, once the post was deleted), and the skills the CV and the job both
   name (`app/drafts/email.py::shared_skills`: the job's stack entries that the CV's skill list also
   has, compared through the technology dictionary, in the job's order, at most 8). The service
   (`services/draft_service.py`) selects only `Cv.skills`: never the CV text, and never the
