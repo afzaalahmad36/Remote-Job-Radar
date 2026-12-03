@@ -92,6 +92,9 @@ export function SessionGate({ children }: { children: ReactNode }) {
           <Link className="underline" href="/jobs">
             Jobs
           </Link>
+          <Link className="underline" href="/applications">
+            Applications
+          </Link>
           <Link className="underline" href="/sources">
             Sources
           </Link>
