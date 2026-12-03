@@ -77,7 +77,10 @@ in is refused.
 - **Board** (`/applications`): a column per status, up to the 100 most recently changed. "Move to"
   changes the status; there is no drag-and-drop.
 - **One application:** notes and the email draft are saved separately, each with its own button.
-  Leaving the page discards what was not saved. "Write a draft" fills the editor from the API's
+  Nothing is saved by itself, and leaving with unsaved text asks first (reload, closing the tab,
+  links in the app, Sign out). It does **not** ask when you use the browser's Back or Forward
+  buttons inside the app (the App Router offers no supported way to stop them), nor when an ended
+  session sends you to sign in: the text is lost then. "Write a draft" fills the editor from the API's
   template; "Open in mail" is built from the editor's text, for one plain apply address only. A very
   long draft may not fit a mail link in every mail program: use Copy then.
 - **A deleted post** (its feed was deleted) leaves the application: the card and the page say
