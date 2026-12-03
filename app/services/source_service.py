@@ -8,9 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import DuplicateSourceError, InvalidConfigError, NotFoundError
 from app.core.url_safety import STANDARD_PORTS, Resolver, system_resolver, validate_public_url
-from app.models import Source, SourceType
+from app.models import Job, Source, SourceType
 from app.schemas.pagination import PageParams
 from app.schemas.source import CONFIG_MODELS, SourceCreate, SourceUpdate
+from app.services.application_snapshot import refresh_snapshots
 
 
 async def create_source(
@@ -93,10 +94,14 @@ async def update_source(
 async def delete_source(session: AsyncSession, user_id: uuid.UUID, source_id: uuid.UUID) -> None:
     """Delete a source. The database cascades the delete to the source's jobs.
 
+    Applications tracking those jobs stay: their copy of the job is refreshed first, in the same
+    transaction, and the database then sets their `job_id` to NULL.
+
     Prefer deactivating (`is_active=false` via update_source): that stops fetching but keeps the
     jobs already collected.
     """
     source = await get_source(session, user_id, source_id)
+    await refresh_snapshots(session, Job.source_id == source.id)
     await session.delete(source)
     await session.commit()
 

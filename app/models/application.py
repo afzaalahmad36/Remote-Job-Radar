@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Text, UniqueConstraint, func
+from sqlalchemy import CheckConstraint, ForeignKey, Index, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, pg_enum
@@ -31,6 +31,9 @@ class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     `notes` and `email_draft` are the user's own words, so like the CV they are personal data:
     never logged, never sent to a provider, hidden from `repr`.
+
+    The application outlives its job: when the job is deleted (with its feed), `job_id` becomes
+    NULL and the `job_*` copies (`services/application_snapshot.py`) are what is left of it.
     """
 
     __tablename__ = "applications"
@@ -47,16 +50,28 @@ class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         # (one column = one status of one user) and the per-status counts.
         Index("ix_applications_user_status", "user_id", "status"),
         Index("ix_applications_job_id", "job_id"),
+        # A row without a job must hold the copy of one. The feed name is the field to test:
+        # every job has a source, while a title and a company may both be unknown.
+        CheckConstraint(
+            "job_id IS NOT NULL OR job_source_name IS NOT NULL", name="job_or_snapshot"
+        ),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    # Deleting a job (for example with its source) deletes the application tracking it.
-    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    # NULL once the job has been deleted (for example with its feed); the application stays.
+    job_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
     status: Mapped[ApplicationStatus] = mapped_column(
         pg_enum(ApplicationStatus, "application_status")
     )
     notes: Mapped[str | None] = mapped_column(Text, default=None)
     email_draft: Mapped[str | None] = mapped_column(Text, default=None)
+    # The copy of the job (public post fields; the apply email is a third party's address). The
+    # types are those of `jobs` and `sources.name`. Written only by `refresh_snapshots`.
+    job_title: Mapped[str | None] = mapped_column(String(500), default=None)
+    job_company: Mapped[str | None] = mapped_column(String(255), default=None)
+    job_apply_url: Mapped[str | None] = mapped_column(Text, default=None)
+    job_apply_email: Mapped[str | None] = mapped_column(String(320), default=None)
+    job_source_name: Mapped[str | None] = mapped_column(String(255), default=None)
 
     def __repr__(self) -> str:
         # Notes and draft are the user's words: say only what is safe to print.

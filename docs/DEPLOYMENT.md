@@ -36,8 +36,10 @@ requirement (this file grows with the project). Items that are already automatic
 
 - [ ] **A backup is personal data.** It holds the CV text (`cvs`), the preference notes
       (`job_preferences.notes`), the application notes and email drafts (`applications.notes`,
-      `applications.email_draft`, which are not masked and can name other people), account emails
-      and password hashes.
+      `applications.email_draft`, which are not masked and can name other people), the copy each
+      application keeps of its job (`applications.job_apply_email` is a third party's email
+      address, and stays after the job and its feed are deleted), account emails and password
+      hashes.
 - [ ] Keep it **outside the repository**, readable only by you, and encrypted if it leaves the
       machine. Git ignores `*.dump` and `jobradar-*.sql` and the pre-commit hook rejects them, but
       a dump saved under another name is not caught.

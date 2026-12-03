@@ -230,3 +230,79 @@ def test_downgrading_the_skills_migration_drops_its_columns_and_table_but_not_th
     assert "job_preferences" not in tables and "cvs" in tables
     assert not {"skills", "skills_edited"} & set(columns)
     assert {"seniority", "remote_policy", "salary_period"} <= set(enums)  # still used by jobs
+
+
+# --- applications outlive their job -------------------------------------------------------------
+
+BEFORE_HISTORY = "a4d7e19c2b60"  # applications that were deleted with their job
+TRACKED_JOB = (
+    "WITH u AS (INSERT INTO users (id, email, hashed_password) "
+    "  VALUES (gen_random_uuid(), 'h@example.com', 'x') RETURNING id), "
+    "s AS (INSERT INTO sources (id, user_id, type, name) "
+    "  SELECT gen_random_uuid(), id, 'rss', repeat('f', 255) FROM u RETURNING id, user_id), "
+    "j AS (INSERT INTO jobs (id, source_id, external_id, raw_text, title, company, apply_url, "
+    "  apply_email) SELECT gen_random_uuid(), id, 'post-1', 'Hiring', repeat('t', 500), "
+    "  repeat('c', 255), 'https://example.com/' || repeat('u', 3000), repeat('e', 320) FROM s "
+    "  RETURNING id) "
+    "INSERT INTO applications (id, user_id, job_id, status, updated_at) "
+    "SELECT gen_random_uuid(), s.user_id, j.id, 'applied', '2026-01-01T00:00:00Z' FROM s, j"
+)
+
+
+def test_existing_applications_get_a_copy_of_their_job_even_at_the_longest_values(
+    config: Config, test_database_url: str
+) -> None:
+    command.downgrade(config, BEFORE_HISTORY)
+    try:
+        execute(test_database_url, TRACKED_JOB)
+
+        command.upgrade(config, "head")
+
+        row = query(
+            test_database_url,
+            "SELECT concat_ws('|', length(job_title), length(job_company), "
+            "length(job_apply_url), length(job_apply_email), length(job_source_name), "
+            "updated_at = '2026-01-01T00:00:00Z') FROM applications",
+        )
+        assert row == ["500|255|3020|320|255|t"]
+    finally:
+        command.upgrade(config, "head")
+        clear_data(test_database_url)
+
+
+def test_the_downgrade_works_while_every_application_has_its_job(
+    config: Config, test_database_url: str
+) -> None:
+    command.downgrade(config, BEFORE_HISTORY)
+    try:
+        execute(test_database_url, TRACKED_JOB)
+        command.upgrade(config, "head")
+
+        command.downgrade(config, BEFORE_HISTORY)
+
+        assert query(test_database_url, "SELECT status::text FROM applications") == ["applied"]
+        execute(test_database_url, "DELETE FROM jobs")  # the old rule is back: it cascades
+        assert query(test_database_url, "SELECT count(*) FROM applications") == ["0"]
+    finally:
+        command.upgrade(config, "head")
+        clear_data(test_database_url)
+
+
+def test_the_downgrade_refuses_to_throw_away_an_application_that_lost_its_job(
+    config: Config, test_database_url: str
+) -> None:
+    command.downgrade(config, BEFORE_HISTORY)
+    try:
+        execute(test_database_url, TRACKED_JOB)
+        command.upgrade(config, "head")
+        execute(test_database_url, "DELETE FROM sources")
+
+        with pytest.raises(RuntimeError, match="1 application\\(s\\) have no job"):
+            command.downgrade(config, BEFORE_HISTORY)
+
+        # Nothing was half-applied: still at head, and the application is there.
+        version = query(test_database_url, "SELECT version_num FROM alembic_version")
+        assert version == [ScriptDirectory.from_config(config).get_current_head()]
+        assert query(test_database_url, "SELECT count(*) FROM applications") == ["1"]
+    finally:
+        clear_data(test_database_url)

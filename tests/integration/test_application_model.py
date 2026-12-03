@@ -105,19 +105,43 @@ async def test_the_draft_limit_is_checked_too(db_session: AsyncSession) -> None:
         )
 
 
-async def test_deleting_the_job_deletes_the_application_and_its_events(
+async def test_deleting_the_job_keeps_the_application_and_its_events(
     db_session: AsyncSession,
 ) -> None:
     user = await make_user(db_session)
     job = await make_job(db_session, user)
-    application = await make_application(db_session, user, job)
+    application = await make_application(db_session, user, job, job_source_name="feed")
     db_session.add(ApplicationEvent(application_id=application.id, to_status=application.status))
     await db_session.flush()
 
     await db_session.execute(delete(Job).where(Job.id == job.id))
 
-    assert (await db_session.scalars(select(Application))).all() == []
-    assert (await db_session.scalars(select(ApplicationEvent))).all() == []
+    job_ids = (await db_session.execute(select(Application.job_id))).scalars().all()
+    assert job_ids == [None]
+    assert len((await db_session.scalars(select(ApplicationEvent))).all()) == 1
+
+
+async def test_a_job_cannot_go_from_under_an_application_that_has_no_copy_of_it(
+    db_session: AsyncSession,
+) -> None:
+    user = await make_user(db_session)
+    job = await make_job(db_session, user)
+    await make_application(db_session, user, job)  # written around the service: no copy
+
+    with pytest.raises(IntegrityError, match="ck_applications_job_or_snapshot"):
+        await db_session.execute(delete(Job).where(Job.id == job.id))
+
+
+async def test_two_applications_that_lost_their_jobs_do_not_collide(
+    db_session: AsyncSession,
+) -> None:
+    user = await make_user(db_session)
+    for _ in range(2):  # the unique (user, job) pair ignores NULL jobs
+        job = await make_job(db_session, user)
+        await make_application(db_session, user, job, job_source_name="feed")
+        await db_session.execute(delete(Job).where(Job.id == job.id))
+
+    assert len((await db_session.scalars(select(Application))).all()) == 2
 
 
 async def test_deleting_the_user_deletes_the_application(db_session: AsyncSession) -> None:
