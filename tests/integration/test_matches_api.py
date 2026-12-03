@@ -433,6 +433,8 @@ def test_the_response_models_have_exactly_these_fields() -> None:
         "scorer_version",
         "updated_at",
         "note_codes",
+        "application_id",
+        "application_status",
     }
     assert set(MatchPage.model_fields) == {"items", "total", "limit", "offset", "scoring"}
     assert set(MatchDetailOut.model_fields) == {

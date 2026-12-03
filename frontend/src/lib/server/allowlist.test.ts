@@ -32,6 +32,12 @@ describe("forwardPath", () => {
       "POST /api/v1/sources/{source_id}/sync",
       "GET /api/v1/jobs",
       "POST /api/v1/jobs/{job_id}/extract",
+      "GET /api/v1/applications",
+      "POST /api/v1/applications",
+      "GET /api/v1/applications/{application_id}",
+      "PATCH /api/v1/applications/{application_id}",
+      "DELETE /api/v1/applications/{application_id}",
+      "POST /api/v1/applications/{application_id}/draft",
     ]);
     expect(forwardPath("GET", ["users", "me"])).toBe("/api/v1/users/me");
     expect(forwardPath("GET", ["matches"])).toBe("/api/v1/matches");
@@ -102,6 +108,32 @@ describe("source and job paths", () => {
   });
 });
 
+describe("application paths", () => {
+  it("take an id only as a UUID, and pass on only the listed query", () => {
+    expect(forwardPath("GET", ["applications", ID])).toBe(`/api/v1/applications/${ID}`);
+    expect(forwardPath("POST", ["applications", ID, "draft"])).toBe(
+      `/api/v1/applications/${ID}/draft`,
+    );
+    expect(
+      forwardPath("GET", ["applications"], query("status=applied&limit=100&offset=0&x=1")),
+    ).toBe("/api/v1/applications?status=applied&limit=100&offset=0");
+    for (const bad of ["..", "1", `${ID}x`, "draft"]) {
+      expect(forwardPath("GET", ["applications", bad])).toBeNull();
+      expect(forwardPath("PATCH", ["applications", bad])).toBeNull();
+      expect(forwardPath("DELETE", ["applications", bad])).toBeNull();
+      expect(forwardPath("POST", ["applications", bad, "draft"])).toBeNull();
+    }
+  });
+
+  it("refuse every call the dashboard does not need", () => {
+    expect(forwardPath("PUT", ["applications", ID])).toBeNull();
+    expect(forwardPath("DELETE", ["applications"])).toBeNull();
+    expect(forwardPath("PATCH", ["applications"])).toBeNull();
+    expect(forwardPath("GET", ["applications", ID, "draft"])).toBeNull();
+    expect(forwardPath("POST", ["applications", ID, "send"])).toBeNull();
+  });
+});
+
 describe("request bodies", () => {
   it("are taken by exactly these calls, with these limits", () => {
     const taking = FORWARD_RULES.filter((rule) => rule.body).map(
@@ -114,6 +146,8 @@ describe("request bodies", () => {
       "PUT /api/v1/preferences 32768",
       "POST /api/v1/sources 32768",
       "PATCH /api/v1/sources/{source_id} 32768",
+      "POST /api/v1/applications 32768",
+      "PATCH /api/v1/applications/{application_id} 98304",
     ]);
   });
 

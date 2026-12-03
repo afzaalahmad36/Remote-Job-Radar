@@ -1,5 +1,6 @@
 // One ranked job. Everything from the post is shown as plain text (React escapes it).
 import { WhyThisScore } from "@/components/match-explanation";
+import { TrackButton } from "@/components/track-button";
 import { type Match, postedDate, REMOTE, salary, SENIORITY, warnings } from "@/lib/matches/format";
 import { safeMailLink, safeWebLink } from "@/lib/matches/links";
 
@@ -81,6 +82,12 @@ export function MatchCard({ match }: { match: Match }) {
           ))}
         </p>
       )}
+      <TrackButton
+        jobId={job.id}
+        title={job.title ?? "Untitled job"}
+        applicationId={match.application_id}
+        status={match.application_status}
+      />
       <WhyThisScore jobId={job.id} />
     </article>
   );

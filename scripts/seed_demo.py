@@ -10,7 +10,10 @@ What it does:
 2. stores the posts of `tests/fixtures/demo/demo_jobs.json` (invented: fictional companies,
    example.com addresses only), once each: running it again adds nothing;
 3. runs the real rules phase on each post (`extract_job` with no model client), so title, stack,
-   salary, seniority and remote policy are filled by the same code the pipeline uses.
+   salary, seniority and remote policy are filled by the same code the pipeline uses;
+4. tracks a few of the posts (`DEMO_APPLICATIONS`, with invented notes), one or two in each
+   column of the board, through the same service the API uses. A job already tracked is left as
+   it is.
 
 It does NOT embed or score. Those happen in the background: with the full stack running
 (`worker`, `worker-embed`, `beat` and `EMBEDDING_PROVIDER=fastembed`) the 5-minute sweep embeds the
@@ -44,9 +47,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.core.config import Settings, get_settings
+from app.core.exceptions import AlreadyTrackedError
 from app.core.security import hash_password
 from app.extraction.text_hash import raw_text_hash
-from app.models import ExtractionStatus, Job, Source, SourceType, User
+from app.models import ApplicationStatus, ExtractionStatus, Job, Source, SourceType, User
+from app.schemas.application import ApplicationUpdate
+from app.services import application_service, draft_service
 from app.services.extraction_service import extract_job
 from scripts.db_guard import ScriptError, local_database_target
 
@@ -58,6 +64,33 @@ DEMO_EMAIL = "demo@example.com"
 DEMO_FIXED_PASSWORD = "demo-password-local-only"  # noqa: S105
 SOURCE_NAME = "Demo feed (invented posts)"
 SOURCE_URL = "https://example.com/demo-feed.xml"  # never fetched: the source is inactive
+
+
+@dataclass(frozen=True)
+class DemoApplication:
+    """One invented application of the demo user, on a post of the fixture."""
+
+    external_id: str
+    moves: tuple[ApplicationStatus, ...] = ()  # after "shortlisted", in order
+    notes: str | None = None
+    draft: bool = False  # save a template draft
+
+
+_S = ApplicationStatus
+DEMO_APPLICATIONS = (
+    DemoApplication("demo-04"),
+    DemoApplication("demo-07"),
+    DemoApplication("demo-11", (_S.APPLIED,), "Invented note: sent on Monday.", draft=True),
+    DemoApplication("demo-02", (_S.APPLIED, _S.REPLIED), "Invented note: they asked for times."),
+    DemoApplication(
+        "demo-01",
+        (_S.APPLIED, _S.REPLIED, _S.INTERVIEW),
+        "Invented note: first call booked with the hiring team.",
+        draft=True,
+    ),
+    DemoApplication("demo-12", (_S.APPLIED, _S.REPLIED, _S.INTERVIEW, _S.OFFER)),
+    DemoApplication("demo-06", (_S.APPLIED, _S.REJECTED)),
+)
 
 
 class DemoJob(BaseModel):
@@ -94,6 +127,7 @@ class SeedResult:
     inserted: int  # jobs stored by this run
     extracted: int  # jobs of the demo source that have a title after the rules phase
     total: int  # jobs of the demo source
+    tracked: int  # applications created by this run
 
 
 def check_target(settings: Settings) -> str:
@@ -164,6 +198,49 @@ async def _insert_jobs(
     return tuple((await session.execute(statement)).scalars().all())
 
 
+async def _track(
+    factory: async_sessionmaker[AsyncSession],
+    user_id: uuid.UUID,
+    job_id: uuid.UUID,
+    wanted: DemoApplication,
+) -> bool:
+    """Create one demo application with its history; False when the job is tracked already."""
+    async with factory() as session:
+        try:
+            created = await application_service.create_application(
+                session, user_id, job_id, ApplicationStatus.SHORTLISTED
+            )
+        except AlreadyTrackedError:
+            return False
+        application_id = created.row.application.id
+        changes = [ApplicationUpdate(status=status) for status in wanted.moves]
+        if wanted.notes:
+            changes.append(ApplicationUpdate(notes=wanted.notes))
+        if wanted.draft:
+            draft = await draft_service.draft_email(session, user_id, application_id)
+            changes.append(
+                ApplicationUpdate(email_draft=f"Subject: {draft.subject}\n\n{draft.body}")
+            )
+        for change in changes:
+            await application_service.update_application(session, user_id, application_id, change)
+    return True
+
+
+async def _track_demo_jobs(
+    factory: async_sessionmaker[AsyncSession], user_id: uuid.UUID, source_id: uuid.UUID
+) -> int:
+    async with factory() as session:
+        rows = await session.execute(
+            select(Job.external_id, Job.id).where(Job.source_id == source_id)
+        )
+        ids = {external_id: job_id for external_id, job_id in rows}
+    created = 0
+    for wanted in DEMO_APPLICATIONS:
+        if wanted.external_id in ids:
+            created += await _track(factory, user_id, ids[wanted.external_id], wanted)
+    return created
+
+
 async def seed(
     factory: async_sessionmaker[AsyncSession],
     jobs: Sequence[DemoJob],
@@ -180,6 +257,7 @@ async def seed(
         new_ids = await _insert_jobs(session, source_id, jobs, now)
     for job_id in new_ids:  # rules only: no client, so no model and no network
         await extract_job(factory, job_id, settings=settings, now=now)
+    tracked = await _track_demo_jobs(factory, user_id, source_id)
     async with factory() as session:
         stored = (await session.execute(select(Job.title).where(Job.source_id == source_id))).all()
     return SeedResult(
@@ -188,6 +266,7 @@ async def seed(
         inserted=len(new_ids),
         extracted=sum(1 for (title,) in stored if title),
         total=len(stored),
+        tracked=tracked,
     )
 
 
@@ -227,6 +306,7 @@ async def _run(settings: Settings, args: argparse.Namespace) -> int:
         await engine.dispose()
     print(f"Posts stored: {result.inserted} new, {result.total} in total.")
     print(f"Posts with a title after the rules phase: {result.extracted} of {result.total}.")
+    print(f"Applications added to the board: {result.tracked}.")
     if result.password is not None:
         print(f"Demo login: {DEMO_EMAIL} / {result.password}")
         if not args.demo_password:

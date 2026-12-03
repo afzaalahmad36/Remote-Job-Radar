@@ -31,6 +31,11 @@ const CV_BODY: BodyRule = {
   apiMessages: ["cv_too_large", "cv_unsupported_type", "cv_unreadable", "cv_busy"],
 };
 
+// An application may hold 5,000 characters of notes and a 10,000-character draft (the API's own
+// limits). In JSON a character may take up to 6 bytes (a "é" escape), so 15,000 characters
+// need at most 90,000 bytes. Raising the API's limits needs a change here.
+const APPLICATION_BODY: BodyRule = { types: ["application/json"], maxBytes: 96 * 1024 };
+
 export const FORWARD_RULES: readonly ForwardRule[] = [
   { method: "GET", path: "/api/v1/users/me" },
   {
@@ -56,6 +61,12 @@ export const FORWARD_RULES: readonly ForwardRule[] = [
   { method: "POST", path: "/api/v1/sources/{source_id}/sync" },
   { method: "GET", path: "/api/v1/jobs", query: ["limit", "offset", "source_id"] },
   { method: "POST", path: "/api/v1/jobs/{job_id}/extract" },
+  { method: "GET", path: "/api/v1/applications", query: ["status", "limit", "offset"] },
+  { method: "POST", path: "/api/v1/applications", body: JSON_BODY },
+  { method: "GET", path: "/api/v1/applications/{application_id}" },
+  { method: "PATCH", path: "/api/v1/applications/{application_id}", body: APPLICATION_BODY },
+  { method: "DELETE", path: "/api/v1/applications/{application_id}" },
+  { method: "POST", path: "/api/v1/applications/{application_id}/draft" },
 ];
 
 // Every path parameter of this API is a UUID.

@@ -177,8 +177,9 @@ $env:DATABASE_URL = "postgresql+asyncpg://postgres:postgres@localhost:5434/jobra
 uv run python -m scripts.seed_demo          # prints the demo login ONCE: copy the password
 ```
 
-The seed script stores about 20 invented posts and runs the extraction rules on them. It does not
-embed or score: that is the background stack's job (step 4 below shows how to wait for it).
+The seed script stores about 20 invented posts, runs the extraction rules on them and tracks
+seven of them (invented notes), so the board and `GET /applications` have something to show. It does
+not embed or score: that is the background stack's job (step 4 below shows how to wait for it).
 `--demo-password` gives a fixed, public password instead; use it only on a throwaway local
 database.
 

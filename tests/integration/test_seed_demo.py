@@ -3,13 +3,22 @@
 from collections.abc import AsyncIterator
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import Settings
 from app.core.security import verify_password
-from app.models import ExtractionMethod, Job, LlmEnrichment, Source, User
+from app.models import (
+    Application,
+    ApplicationEvent,
+    ApplicationStatus,
+    ExtractionMethod,
+    Job,
+    LlmEnrichment,
+    Source,
+    User,
+)
 from scripts import seed_demo
 
 
@@ -90,3 +99,49 @@ async def test_reset_deletes_only_the_demo_user_and_its_posts(
         assert (
             await session.scalar(select(User.id).where(User.email == seed_demo.DEMO_EMAIL)) is None
         )
+
+
+async def test_seeding_puts_invented_applications_in_every_column_once(
+    demo_factory: async_sessionmaker,  # type: ignore[type-arg]
+    settings: Settings,
+) -> None:
+    jobs = seed_demo.load_fixture()
+
+    first = await seed_demo.seed(demo_factory, jobs, settings=settings, password="a-test-pass-1")
+    again = await seed_demo.seed(demo_factory, jobs, settings=settings, password="a-test-pass-1")
+
+    assert (first.tracked, again.tracked) == (len(seed_demo.DEMO_APPLICATIONS), 0)
+    async with demo_factory() as session:
+        user_id = await session.scalar(select(User.id).where(User.email == seed_demo.DEMO_EMAIL))
+        stored = (
+            await session.scalars(select(Application).where(Application.user_id == user_id))
+        ).all()
+        events = await session.scalar(
+            select(func.count())
+            .select_from(ApplicationEvent)
+            .join(Application)
+            .where(Application.user_id == user_id)
+        )
+    assert len(stored) == len(seed_demo.DEMO_APPLICATIONS)
+    assert {a.status for a in stored} == set(ApplicationStatus)  # no empty column
+    assert events == sum(1 + len(w.moves) for w in seed_demo.DEMO_APPLICATIONS)
+    drafts = [a.email_draft for a in stored if a.email_draft]
+    assert len(drafts) == sum(w.draft for w in seed_demo.DEMO_APPLICATIONS)
+    assert all(d.startswith("Subject: Application: ") and "[Your name]" in d for d in drafts)
+    assert all(a.notes.startswith("Invented note:") for a in stored if a.notes)
+
+
+async def test_seeding_leaves_an_application_the_user_changed_alone(
+    demo_factory: async_sessionmaker,  # type: ignore[type-arg]
+    settings: Settings,
+) -> None:
+    jobs = seed_demo.load_fixture()
+    await seed_demo.seed(demo_factory, jobs, settings=settings, password="a-test-pass-1")
+    async with demo_factory() as session, session.begin():
+        await session.execute(update(Application).values(notes="mine now"))
+
+    await seed_demo.seed(demo_factory, jobs, settings=settings, password="a-test-pass-1")
+
+    async with demo_factory() as session:
+        notes = set((await session.scalars(select(Application.notes))).all())
+    assert notes == {"mine now"}

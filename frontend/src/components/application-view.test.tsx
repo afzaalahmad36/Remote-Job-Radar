@@ -1,0 +1,253 @@
+// All jobs and notes here are invented.
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ApplicationDetail } from "@/lib/applications";
+
+import { ApplicationView } from "./application-view";
+
+const router = { replace: vi.fn(), push: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
+const fetchMock = vi.fn<typeof fetch>();
+const writeText = vi.fn<(text: string) => Promise<void>>();
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+const ID = "3f2b8c1e-9a4d-4e6f-8b2a-1c5d7e9f0a3b";
+const AT = "2026-12-01T09:30:00Z";
+
+const application = (changes: Partial<ApplicationDetail> = {}): ApplicationDetail => ({
+  id: ID,
+  status: "shortlisted",
+  score: 72,
+  has_notes: false,
+  has_draft: false,
+  created_at: AT,
+  updated_at: AT,
+  notes: null,
+  email_draft: null,
+  events: [{ from_status: null, to_status: "shortlisted", created_at: AT }],
+  job: {
+    id: ID,
+    source_id: ID,
+    title: "Backend Engineer",
+    company: "Acme Corp",
+    stack: ["Python"],
+    seniority: null,
+    remote_policy: "remote",
+    salary_min: null,
+    salary_max: null,
+    salary_currency: null,
+    salary_period: null,
+    posted_at: null,
+    apply_email: "jobs@acme.example",
+    apply_url: "javascript:alert(1)",
+  },
+  ...changes,
+});
+
+const calls = () => fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? "GET"} ${url}`);
+const sent = (n: number) => JSON.parse(String(fetchMock.mock.calls[n]![1]?.body)) as unknown;
+const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+const click = (name: string) => fireEvent.click(button(name));
+const field = (name: "Notes" | "Email draft") =>
+  screen.getByRole<HTMLTextAreaElement>("textbox", { name });
+const type = (name: "Notes" | "Email draft", value: string) =>
+  fireEvent.change(field(name), { target: { value } });
+
+async function open(changes: Partial<ApplicationDetail> = {}) {
+  fetchMock.mockResolvedValueOnce(json(200, application(changes)));
+  render(<ApplicationView id={ID} />);
+  await screen.findByRole("heading", { name: "Backend Engineer" });
+}
+
+beforeEach(() => {
+  router.replace.mockReset();
+  router.push.mockReset();
+  fetchMock.mockReset();
+  writeText.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+});
+afterEach(cleanup);
+
+describe("one application", () => {
+  it("shows the job, the history and only safe links", async () => {
+    await open();
+
+    expect(screen.getByText("Acme Corp · Remote · Match score 72")).toBeDefined();
+    expect(screen.getByText(/Started tracking as Shortlisted/)).toBeDefined();
+    expect(screen.getByRole("link", { name: "Email jobs@acme.example" })).toBeDefined();
+    expect(screen.queryByRole("link", { name: /Apply on/ })).toBeNull();
+    expect(calls()).toEqual([`GET /api/v1/applications/${ID}`]);
+  });
+
+  it("says when the application is not there", async () => {
+    fetchMock.mockResolvedValueOnce(json(404, { code: "not_found" }));
+
+    render(<ApplicationView id={ID} />);
+
+    const link = await screen.findByRole("link", { name: "See your applications" });
+    expect(link.getAttribute("href")).toBe("/applications");
+  });
+
+  it("changes the status and shows the new history", async () => {
+    await open();
+    fetchMock.mockResolvedValueOnce(
+      json(
+        200,
+        application({
+          status: "applied",
+          events: [{ from_status: "shortlisted", to_status: "applied", created_at: AT }],
+        }),
+      ),
+    );
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Status" }), {
+      target: { value: "applied" },
+    });
+
+    expect(await screen.findByText(/Moved from Shortlisted to Applied/)).toBeDefined();
+    expect(sent(1)).toEqual({ status: "applied" });
+  });
+
+  it("keeps unsaved notes when the status changes", async () => {
+    await open();
+    type("Notes", "call on Monday");
+    fetchMock.mockResolvedValueOnce(json(200, application({ status: "applied" })));
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Status" }), {
+      target: { value: "applied" },
+    });
+
+    await waitFor(() => expect(calls()).toHaveLength(2));
+    expect(field("Notes").value).toBe("call on Monday");
+  });
+
+  it("stops tracking only after a confirmation", async () => {
+    await open();
+    click("Stop tracking");
+    expect(calls()).toHaveLength(1);
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    click("Yes, delete them");
+
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/applications"));
+    expect(calls()[1]).toBe(`DELETE /api/v1/applications/${ID}`);
+  });
+});
+
+describe("notes", () => {
+  it("are saved alone, and only once they changed", async () => {
+    await open();
+    expect(button("Save notes").disabled).toBe(true);
+    type("Notes", "call on Monday");
+    fetchMock.mockResolvedValueOnce(json(200, application({ notes: "call on Monday" })));
+
+    click("Save notes");
+
+    expect(await screen.findByText("Saved your notes.")).toBeDefined();
+    expect(sent(1)).toEqual({ notes: "call on Monday" });
+    expect(button("Save notes").disabled).toBe(true);
+  });
+
+  it("stay in the editor when saving fails", async () => {
+    await open();
+    type("Notes", "call on Monday");
+    fetchMock.mockResolvedValueOnce(json(422, { code: "invalid_input" }));
+
+    click("Save notes");
+
+    expect((await screen.findByRole("alert")).textContent).toBe("The notes could not be saved.");
+    expect(field("Notes").value).toBe("call on Monday");
+    expect(button("Save notes").disabled).toBe(false);
+  });
+
+  it("cannot be saved over the limit", async () => {
+    await open();
+
+    type("Notes", "x".repeat(5001));
+
+    expect(button("Save notes").disabled).toBe(true);
+    expect(screen.getByText("5001 of 5000 characters: too long to save")).toBeDefined();
+  });
+});
+
+describe("the draft", () => {
+  const draft = { subject: "Application: Backend Engineer", body: "Hello,\n\n[Your name]" };
+  const text = "Subject: Application: Backend Engineer\n\nHello,\n\n[Your name]";
+
+  it("is written into the editor and not saved by itself", async () => {
+    await open();
+    fetchMock.mockResolvedValueOnce(json(200, { ...draft, mailto: null }));
+
+    click("Write a draft");
+
+    await waitFor(() => expect(field("Email draft").value).toBe(text));
+    expect(calls()[1]).toBe(`POST /api/v1/applications/${ID}/draft`);
+    expect(calls()).toHaveLength(2);
+    expect(button("Save draft").disabled).toBe(false);
+  });
+
+  it("asks before replacing text that is there", async () => {
+    await open({ email_draft: "my own words" });
+
+    click("Write a draft");
+    click("Keep my text");
+
+    expect(field("Email draft").value).toBe("my own words");
+    expect(calls()).toHaveLength(1);
+
+    fetchMock.mockResolvedValueOnce(json(200, { ...draft, mailto: null }));
+    click("Write a draft");
+    click("Yes, replace it");
+    await waitFor(() => expect(field("Email draft").value).toBe(text));
+  });
+
+  it("is saved as one text", async () => {
+    await open();
+    type("Email draft", text);
+    fetchMock.mockResolvedValueOnce(json(200, application({ email_draft: text })));
+
+    click("Save draft");
+
+    expect(await screen.findByText("Saved your draft.")).toBeDefined();
+    expect(sent(1)).toEqual({ email_draft: text });
+  });
+
+  it("can be copied", async () => {
+    await open({ email_draft: text });
+    writeText.mockResolvedValueOnce();
+
+    click("Copy");
+
+    expect(await screen.findByText("Copied.")).toBeDefined();
+    expect(writeText).toHaveBeenCalledWith(text);
+  });
+
+  it("says when copying is refused", async () => {
+    await open({ email_draft: text });
+    writeText.mockRejectedValueOnce(new Error("denied"));
+
+    click("Copy");
+
+    expect(await screen.findByText(/Copying did not work/)).toBeDefined();
+  });
+
+  it("opens in the mail program with the text as edited", async () => {
+    await open({ email_draft: text });
+
+    type("Email draft", "Subject: Hi\n\nEdited body");
+
+    const link = screen.getByRole("link", { name: "Open in mail" });
+    expect(link.getAttribute("href")).toBe(
+      "mailto:jobs@acme.example?subject=Hi&body=Edited%20body",
+    );
+  });
+
+  it("offers no mail link for a job without an apply email", async () => {
+    const job = { ...application().job, apply_email: null };
+    await open({ email_draft: text, job });
+
+    expect(screen.queryByRole("link", { name: "Open in mail" })).toBeNull();
+  });
+});

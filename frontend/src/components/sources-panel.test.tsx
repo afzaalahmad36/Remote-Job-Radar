@@ -140,6 +140,7 @@ describe("pausing and deleting", () => {
 
     click("Delete");
     expect(screen.getByRole("alert").textContent).toContain("Every job collected from it");
+    expect(screen.getByRole("alert").textContent).toContain("application tracking it");
     click("Keep it");
     expect(fetchMock).toHaveBeenCalledTimes(1);
 

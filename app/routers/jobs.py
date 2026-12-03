@@ -9,11 +9,20 @@ from app.api_deps import (
     SessionDep,
     rate_limit_extract,
 )
+from app.models import Job
 from app.schemas.job import ExtractAcceptedOut, JobRead
 from app.schemas.pagination import Page
-from app.services import extraction_retry, job_service
+from app.services import application_service, extraction_retry, job_service
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
+
+
+def _job_read(job: Job, tracking: application_service.Tracking | None) -> JobRead:
+    read = JobRead.model_validate(job)
+    if tracking is not None:
+        read.application_id = tracking.application_id
+        read.application_status = tracking.status
+    return read
 
 
 @router.get("")
@@ -25,8 +34,9 @@ async def list_jobs(
 ) -> Page[JobRead]:
     """Jobs collected from your sources, newest first. Optionally only those of one source."""
     jobs, total = await job_service.list_jobs(session, user.id, page, source_id)
+    tracked = await application_service.tracking_for_jobs(session, user.id, [j.id for j in jobs])
     return Page[JobRead](
-        items=[JobRead.model_validate(job) for job in jobs],
+        items=[_job_read(job, tracked.get(job.id)) for job in jobs],
         total=total,
         limit=page.limit,
         offset=page.offset,

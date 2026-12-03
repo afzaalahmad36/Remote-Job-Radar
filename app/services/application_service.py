@@ -8,6 +8,7 @@ The notes and the draft are personal data: they are read and written here, and n
 """
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -21,6 +22,14 @@ from app.models import Application, ApplicationEvent, ApplicationStatus, Job, Jo
 from app.schemas.application import ApplicationUpdate
 from app.schemas.pagination import PageParams
 from app.services.job_service import get_owned_job
+
+
+@dataclass(frozen=True)
+class Tracking:
+    """That the user tracks a job, and where it stands. Never the notes or the draft."""
+
+    application_id: uuid.UUID
+    status: ApplicationStatus
 
 
 @dataclass(frozen=True)
@@ -104,6 +113,24 @@ async def list_applications(
         total=total or 0,
         counts=await _counts(session, user_id),
     )
+
+
+async def tracking_for_jobs(
+    session: AsyncSession, user_id: uuid.UUID, job_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, Tracking]:
+    """Which of these jobs the user tracks: one query for a whole page of a list.
+
+    Lists of jobs and matches show a "tracked" state with it. Only the id and the status are
+    selected, so the text columns are never read.
+    """
+    if not job_ids:
+        return {}
+    rows = await session.execute(
+        select(Application.job_id, Application.id, Application.status).where(
+            Application.user_id == user_id, Application.job_id.in_(job_ids)
+        )
+    )
+    return {job_id: Tracking(app_id, status) for job_id, app_id, status in rows}
 
 
 async def get_application(

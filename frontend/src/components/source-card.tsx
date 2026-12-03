@@ -79,8 +79,8 @@ export function SourceCard({ source, onChange, onDeleted }: Props) {
       {confirming && (
         <div role="alert" className="mt-3 rounded bg-amber-100 px-3 py-2">
           <p>
-            Delete this feed? Every job collected from it, and their scores, are deleted too.
-            Pausing keeps them.
+            Delete this feed? Every job collected from it is deleted too, with its score and any
+            application tracking it (your notes and drafts). Pausing keeps them.
           </p>
           <p className="mt-2 flex flex-wrap gap-4">
             <button type="button" className="underline" disabled={busy} onClick={remove}>

@@ -3,6 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
+from app.models.application import ApplicationStatus
 from app.models.job import ExtractionStatus, RemotePolicy
 from app.services.extraction_retry import RetryStatus
 
@@ -34,3 +35,6 @@ class JobRead(BaseModel):
     remote_policy: RemotePolicy | None
     apply_email: str | None
     apply_url: str | None
+    # Set by the endpoint when the user tracks this job (see /applications); null otherwise.
+    application_id: uuid.UUID | None = None
+    application_status: ApplicationStatus | None = None
