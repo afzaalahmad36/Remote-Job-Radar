@@ -42,6 +42,9 @@ docker-compose.override.yaml
 # outside the repository.
 *.pdf
 !tests/fixtures/cv/*.pdf
+# Database dumps hold CV text, application notes and drafts.
+*.dump
+jobradar-*.sql
 
 # Frontend build and test output
 frontend/next-env.d.ts
