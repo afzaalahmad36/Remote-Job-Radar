@@ -16,9 +16,11 @@ from app.services import auth_service
 from app.services.embedding_service import CvEmbeddingQueue
 from app.services.extraction_retry import ExtractionQueue
 from app.services.match_status_service import MatchScoringQueue
+from app.services.readiness import Check
 from app.services.sync_service import TaskQueue
 from app.tasks.locking import redis_job_locks_for, redis_locks_for
 from app.tasks.queue import CeleryTaskQueue
+from app.tasks.readiness import redis_check_for
 
 # `Depends` is FastAPI's dependency injection: FastAPI calls get_settings() for each request
 # and passes the result in. Tests can swap it via `app.dependency_overrides`.
@@ -101,6 +103,14 @@ def get_match_queue(settings: SettingsDep) -> MatchScoringQueue:
 
 
 MatchQueueDep = Annotated[MatchScoringQueue, Depends(get_match_queue)]
+
+
+def get_redis_check(settings: SettingsDep) -> Check:
+    """Does Redis answer? Tests override this."""
+    return redis_check_for(settings.redis_url)
+
+
+RedisCheckDep = Annotated[Check, Depends(get_redis_check)]
 
 
 async def rate_limit_sync(request: Request, user: CurrentUserDep) -> None:

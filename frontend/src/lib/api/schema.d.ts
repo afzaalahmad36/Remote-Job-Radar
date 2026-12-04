@@ -222,9 +222,32 @@ export interface paths {
         };
         /**
          * Health
-         * @description Liveness check: returns 200 if the app is up. Does not touch the database yet.
+         * @description Liveness check: returns 200 if the app is up. It asks nothing else: use `/health/ready`
+         *     for that, and never restart the process because a dependency is down.
          */
         get: operations["health_api_v1_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/health/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ready
+         * @description Readiness check: 200 if the database and Redis answer within 2 seconds each, otherwise 503
+         *     `not_ready`. Both bodies carry `checks`, one `ok` or `unavailable` each, and nothing else: no
+         *     reason, host or version. No login needed.
+         */
+        get: operations["ready_api_v1_health_ready_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -947,6 +970,28 @@ export interface components {
             /** Seniority Levels */
             seniority_levels?: components["schemas"]["Seniority"][];
         };
+        /** ReadinessChecksOut */
+        ReadinessChecksOut: {
+            /**
+             * Database
+             * @enum {string}
+             */
+            database: "ok" | "unavailable";
+            /**
+             * Redis
+             * @enum {string}
+             */
+            redis: "ok" | "unavailable";
+        };
+        /** ReadinessOut */
+        ReadinessOut: {
+            checks: components["schemas"]["ReadinessChecksOut"];
+            /**
+             * Status
+             * @constant
+             */
+            status: "ready";
+        };
         /** RefreshCreate */
         RefreshCreate: {
             /** Refresh Token */
@@ -1633,6 +1678,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HealthOut"];
                 };
+            };
+        };
+    };
+    ready_api_v1_health_ready_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessOut"];
+                };
+            };
+            /** @description A dependency does not answer. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

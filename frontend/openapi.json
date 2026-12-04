@@ -1397,6 +1397,50 @@
         "title": "PreferencesWrite",
         "type": "object"
       },
+      "ReadinessChecksOut": {
+        "properties": {
+          "database": {
+            "enum": [
+              "ok",
+              "unavailable"
+            ],
+            "title": "Database",
+            "type": "string"
+          },
+          "redis": {
+            "enum": [
+              "ok",
+              "unavailable"
+            ],
+            "title": "Redis",
+            "type": "string"
+          }
+        },
+        "required": [
+          "database",
+          "redis"
+        ],
+        "title": "ReadinessChecksOut",
+        "type": "object"
+      },
+      "ReadinessOut": {
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/ReadinessChecksOut"
+          },
+          "status": {
+            "const": "ready",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checks"
+        ],
+        "title": "ReadinessOut",
+        "type": "object"
+      },
       "RefreshCreate": {
         "properties": {
           "refresh_token": {
@@ -2566,7 +2610,7 @@
     },
     "/api/v1/health": {
       "get": {
-        "description": "Liveness check: returns 200 if the app is up. Does not touch the database yet.",
+        "description": "Liveness check: returns 200 if the app is up. It asks nothing else: use `/health/ready`\nfor that, and never restart the process because a dependency is down.",
         "operationId": "health_api_v1_health_get",
         "responses": {
           "200": {
@@ -2581,6 +2625,31 @@
           }
         },
         "summary": "Health",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/v1/health/ready": {
+      "get": {
+        "description": "Readiness check: 200 if the database and Redis answer within 2 seconds each, otherwise 503\n`not_ready`. Both bodies carry `checks`, one `ok` or `unavailable` each, and nothing else: no\nreason, host or version. No login needed.",
+        "operationId": "ready_api_v1_health_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "A dependency does not answer."
+          }
+        },
+        "summary": "Ready",
         "tags": [
           "health"
         ]

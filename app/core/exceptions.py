@@ -124,6 +124,17 @@ class QueueUnavailableError(DomainError):
     code = "queue_unavailable"
 
 
+class NotReadyError(DomainError):
+    """Something this instance depends on does not answer. `extra` says which."""
+
+    status_code = 503
+    code = "not_ready"
+
+    def __init__(self, checks: dict[str, str]) -> None:
+        super().__init__("The service is not ready.")
+        self.extra = {"checks": checks}
+
+
 class RateLimitError(DomainError):
     status_code = 429
     code = "rate_limited"

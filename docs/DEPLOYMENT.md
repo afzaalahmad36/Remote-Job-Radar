@@ -61,6 +61,16 @@ requirement (this file grows with the project). Items that are already automatic
 - [ ] **Postgres keeps its own log**, which by default records failing statements and their
       `DETAIL` lines. The application cannot control it: restrict who can read it.
 
+### Health
+
+- [ ] `GET /api/v1/health` is **liveness**: the process answers. Restart on this one only (the
+      Compose health check uses it).
+- [ ] `GET /api/v1/health/ready` is **readiness**: 200, or 503 with `checks` saying whether the
+      database or Redis does not answer (2 seconds each; the first call after the database freezes
+      can take about 4, so give the probe at least 5). Point monitoring or a load balancer here.
+      Restarting the API does not fix either. It needs no login and each call costs one query and
+      one PING, so limit it at the proxy if it is public.
+
 ## 2. Secrets and configuration
 
 - [ ] `ENV=production`, and a `SECRET_KEY` of at least 32 random characters (the app refuses to
