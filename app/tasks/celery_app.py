@@ -4,8 +4,10 @@ from typing import Any
 
 from celery import Celery
 from celery.schedules import crontab
+from celery.signals import setup_logging as celery_setup_logging
 
 from app.core.config import Settings, get_settings
+from app.core.logging import setup_logging
 
 # Every task gets these limits unless it sets its own. The soft limit raises an exception inside
 # the task (so it can clean up); the hard limit kills the worker process running it.
@@ -141,3 +143,15 @@ celery_app = Celery(
     "job_radar", include=["app.tasks.jobs", "app.tasks.embedding", "app.tasks.matching"]
 )
 celery_app.config_from_object(_LazyConfig())
+
+
+def _configure_logging(loglevel: int | str | None = None, **_: object) -> None:
+    """Connecting this stops Celery from installing its own handlers: its lines, task failures
+    included, go through our formatter, which never writes an exception's message.
+
+    It reads no settings: safe logging must not depend on them being valid. Celery passes the
+    level it was started with (`--loglevel`)."""
+    setup_logging("production", loglevel)
+
+
+celery_setup_logging.connect(_configure_logging)

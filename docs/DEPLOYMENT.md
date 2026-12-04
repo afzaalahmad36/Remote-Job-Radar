@@ -55,6 +55,31 @@ requirement (this file grows with the project). Items that are already automatic
 
       Check the size of the file before relying on it.
 
+- [ ] **Output of a failed migration is personal data too.** The application's logs never contain
+      an exception's message, but a migration that fails prints Python's own traceback, which can
+      quote a row. Treat that output like a backup.
+- [ ] **Postgres keeps its own log**, which by default records failing statements and their
+      `DETAIL` lines. The application cannot control it: restrict who can read it.
+
+### Health
+
+- [ ] `GET /api/v1/health` is **liveness**: the process answers. Restart on this one only (the
+      Compose health check uses it).
+- [ ] `GET /api/v1/health/ready` is **readiness**: 200, or 503 with `checks` saying whether the
+      database or Redis does not answer (2 seconds each; the first call after the database freezes
+      can take about 4, so give the probe at least 5). Point monitoring or a load balancer here.
+      Restarting the API does not fix either. It needs no login and each call costs one query and
+      one PING, so limit it at the proxy if it is public.
+
+### Logs
+
+- [ ] One JSON object per line on stdout. Every API response has an `X-Request-ID` header, and the
+      lines of that request carry the same `request_id`: ask for it when someone reports a failure.
+      A proxy in front should pass the header on. Lines written by tasks have no ID.
+
+- [ ] Alert on the log message `has failed` from `app.tasks.sweep_watch`: a sweep has failed three
+      runs in a row. Silence is not proof of health: watch that `beat` and the workers are up too.
+
 ## 2. Secrets and configuration
 
 - [ ] `ENV=production`, and a `SECRET_KEY` of at least 32 random characters (the app refuses to

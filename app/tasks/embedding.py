@@ -31,6 +31,7 @@ from app.tasks.matching import (
     request_scoring_after_cv_embedding,
     request_scoring_after_job_embedding,
 )
+from app.tasks.sweep_watch import watched
 
 logger = logging.getLogger(__name__)
 
@@ -200,4 +201,5 @@ async def _collect(settings: Settings) -> embedding_service.SweepWork:
 )
 def sweep_embeddings() -> dict[str, int]:
     """Celery task, run by beat every five minutes: the safety net for embeddings."""
-    return run_sweep_embeddings()
+    with watched("sweep_embeddings"):
+        return run_sweep_embeddings()
