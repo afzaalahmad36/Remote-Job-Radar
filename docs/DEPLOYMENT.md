@@ -77,6 +77,9 @@ requirement (this file grows with the project). Items that are already automatic
       lines of that request carry the same `request_id`: ask for it when someone reports a failure.
       A proxy in front should pass the header on. Lines written by tasks have no ID.
 
+- [ ] Alert on the log message `has failed` from `app.tasks.sweep_watch`: a sweep has failed three
+      runs in a row. Silence is not proof of health: watch that `beat` and the workers are up too.
+
 ## 2. Secrets and configuration
 
 - [ ] `ENV=production`, and a `SECRET_KEY` of at least 32 random characters (the app refuses to

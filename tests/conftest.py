@@ -26,6 +26,7 @@ from tests.db_utils import UnsafeDatabaseError, alembic_config, get_test_databas
 from tests.extraction_helpers import factory  # noqa: F401  (fixture)
 from tests.fakes import (
     UNREACHABLE_REDIS_URL,
+    FakeFailureStreaks,
     FakeFeedServer,
     FakeResolver,
     FakeTaskQueue,
@@ -100,6 +101,14 @@ def fetchers(
 def task_queue() -> FakeTaskQueue:
     """The background-job queue for API tests: records what was queued, publishes nothing."""
     return FakeTaskQueue()
+
+
+@pytest.fixture(autouse=True)
+def sweep_streaks(monkeypatch: pytest.MonkeyPatch) -> FakeFailureStreaks:
+    """Every sweep task counts its failures in Redis; in tests the counts stay in memory."""
+    streaks = FakeFailureStreaks()
+    monkeypatch.setattr("app.tasks.sweep_watch.current_streaks", lambda: streaks)
+    return streaks
 
 
 @pytest.fixture(autouse=True)

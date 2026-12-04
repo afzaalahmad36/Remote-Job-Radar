@@ -38,6 +38,7 @@ from app.tasks.celery_app import (
 )
 from app.tasks.common import ENQUEUE_ERRORS, RETRYABLE_ERRORS, session_factory
 from app.tasks.locking import SourceLocks, redis_match_locks_for
+from app.tasks.sweep_watch import watched
 
 logger = logging.getLogger(__name__)
 
@@ -303,4 +304,5 @@ async def _collect(settings: Settings) -> match_sweep.SweepWork:
 )
 def sweep_matches() -> dict[str, int]:
     """Celery task, run by beat every five minutes: the safety net for scoring."""
-    return run_sweep_matches()
+    with watched("sweep_matches"):
+        return run_sweep_matches()

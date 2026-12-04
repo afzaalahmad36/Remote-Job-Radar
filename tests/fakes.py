@@ -225,3 +225,17 @@ class ScoringRequests:
     def on_cv_embedding(self, user_id: uuid.UUID, outcome: str) -> bool:
         self.after_cv_embedding.append((user_id, outcome))
         return False
+
+
+class FakeFailureStreaks:
+    """The sweep failure counts, in memory."""
+
+    def __init__(self) -> None:
+        self.counts: dict[str, int] = {}
+
+    def add_failure(self, sweep: str) -> int:
+        self.counts[sweep] = self.counts.get(sweep, 0) + 1
+        return self.counts[sweep]
+
+    def clear(self, sweep: str) -> int:
+        return self.counts.pop(sweep, 0)

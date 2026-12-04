@@ -27,6 +27,7 @@ from app.tasks.cooldown import redis_cooldown_for
 from app.tasks.embedding import enqueue_embed_job
 from app.tasks.locking import SourceLocks, redis_job_locks_for, redis_locks_for
 from app.tasks.matching import request_scoring_after_extraction
+from app.tasks.sweep_watch import watched
 
 logger = logging.getLogger(__name__)
 
@@ -317,7 +318,8 @@ async def _collect(settings: Settings, cooldown: Cooldown | None) -> extraction_
 )
 def sweep_extraction() -> dict[str, int]:
     """Celery task, run by beat every five minutes: the safety net for extraction."""
-    return run_sweep_extraction()
+    with watched("sweep_extraction"):
+        return run_sweep_extraction()
 
 
 # --- fan out ---------------------------------------------------------------------------------

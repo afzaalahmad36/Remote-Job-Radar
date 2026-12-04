@@ -136,6 +136,10 @@ job-radar/
 - **Request IDs** (`app/core/request_id.py`): every response has `X-Request-ID`, made by the API
   (one sent by a client is ignored), and every log line written while the request is handled,
   Uvicorn's access and error lines included, has `request_id`. Task lines have none.
+- **Failing sweeps** (`app/tasks/sweep_watch.py`): each of the three sweep tasks counts failed
+  runs in a row in Redis. The third writes one ERROR line (`Sweep <name> has failed 3 times in a
+  row (<type>)`), repeated every 12 more (about hourly), and a good run after that says it works
+  again. Not noticed: a sweep that never runs, or a run killed by the hard time limit.
 - **Health:** `GET /api/v1/health` is liveness and asks nothing else. `GET /api/v1/health/ready`
   (`services/readiness.py`, `tasks/readiness.py`) is readiness: the database (`SELECT 1`) and
   Redis (one PING, no retries) side by side, 2 s each; 200 or 503 `not_ready`, and `checks` holds
