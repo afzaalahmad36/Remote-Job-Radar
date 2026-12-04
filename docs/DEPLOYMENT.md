@@ -71,6 +71,12 @@ requirement (this file grows with the project). Items that are already automatic
       Restarting the API does not fix either. It needs no login and each call costs one query and
       one PING, so limit it at the proxy if it is public.
 
+### Logs
+
+- [ ] One JSON object per line on stdout. Every API response has an `X-Request-ID` header, and the
+      lines of that request carry the same `request_id`: ask for it when someone reports a failure.
+      A proxy in front should pass the header on. Lines written by tasks have no ID.
+
 ## 2. Secrets and configuration
 
 - [ ] `ENV=production`, and a `SECRET_KEY` of at least 32 random characters (the app refuses to

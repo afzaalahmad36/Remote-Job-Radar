@@ -133,6 +133,9 @@ job-radar/
 - **Outbound requests to user-supplied URLs must pass `app/core/url_safety.py` (SSRF protection) immediately before every request and every redirect hop.** Checking only when the URL is saved is not enough: DNS and redirects can change later.
 - **LLM calls go through `app/llm/client.py` only.** Provider adapters (`app/llm/providers/`) are imported by `client.py` and nowhere else, and no vendor SDK is used (a test checks both). Rules come first: the LLM is asked only for what `app/extraction/rules.py` could not find.
 - **LLM output is untrusted.** Always parse into a Pydantic schema; on validation failure retry once with the error message (field names only, never the received values), then give up on the LLM for that job and keep the rules' result (built: `services/enrichment_service.py`). A link or a salary from a model is accepted only if it appears in the post (built: `merge.merge`). Never `eval` or trust raw text.
+- **Request IDs** (`app/core/request_id.py`): every response has `X-Request-ID`, made by the API
+  (one sent by a client is ignored), and every log line written while the request is handled,
+  Uvicorn's access and error lines included, has `request_id`. Task lines have none.
 - **Health:** `GET /api/v1/health` is liveness and asks nothing else. `GET /api/v1/health/ready`
   (`services/readiness.py`, `tasks/readiness.py`) is readiness: the database (`SELECT 1`) and
   Redis (one PING, no retries) side by side, 2 s each; 200 or 503 `not_ready`, and `checks` holds

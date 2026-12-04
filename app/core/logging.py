@@ -11,9 +11,14 @@ import json
 import logging
 import traceback
 from collections.abc import Mapping
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from types import TracebackType
 from typing import Any
+
+# The ID of the HTTP request being handled, if any (set by app/core/request_id.py). A context
+# variable is like a global, but each asyncio task sees its own value.
+request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
 
 # Loggers that bring their own handlers; ours must be the only one that writes.
 _FOREIGN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
@@ -95,6 +100,8 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": _safe_message(record),
         }
+        if request_id := request_id_var.get():
+            payload["request_id"] = request_id
         if record.exc_info and record.exc_info[1] is not None:
             payload["exception"] = safe_traceback(record.exc_info[1], record.exc_info[2])
         return json.dumps(payload)
