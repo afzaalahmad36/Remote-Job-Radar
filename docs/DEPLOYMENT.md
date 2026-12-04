@@ -129,7 +129,9 @@ requirement (this file grows with the project). Items that are already automatic
       `SECRET_KEY` or provider keys.
 - [ ] **One web server process only**: the shared token refresh lives in its memory. Not suitable
       for serverless hosting as it is.
-- [ ] No `Strict-Transport-Security` header is sent yet: add it with the public https address.
+- [ ] With an https `APP_ORIGIN`, pages send `Strict-Transport-Security: max-age=31536000` (no
+      subdomains, no preload). A browser then refuses plain http for that host for a year, so keep
+      https working. The proxy in front should redirect http to https: the app does not.
 - [ ] **Behind a reverse proxy**, set `PROXY_SHARED_SECRET` (the same random value for the API and
       the web app, for example `python -c "import secrets; print(secrets.token_urlsafe(32))"`)
       and `TRUSTED_PROXY_COUNT` (web only). Without them all web users share the web server's
