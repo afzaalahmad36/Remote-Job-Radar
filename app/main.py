@@ -49,6 +49,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.auth_rate_limiter = RateLimiter(
         settings.auth_rate_limit_attempts, settings.auth_rate_limit_window_seconds
     )
+    app.state.login_failure_limiter = RateLimiter(
+        settings.login_failure_limit_attempts, settings.login_failure_limit_window_seconds
+    )
     app.state.sync_rate_limiter = RateLimiter(
         settings.sync_rate_limit_attempts, settings.sync_rate_limit_window_seconds
     )

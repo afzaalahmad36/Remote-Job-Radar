@@ -1,3 +1,7 @@
+import hashlib
+import hmac
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 from typing import Annotated
 
 from fastapi import Depends, Query, Request
@@ -6,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AuthenticationError
-from app.core.rate_limit import AttemptStore, enforce
+from app.core.rate_limit import AttemptStore, counting_failures, enforce
 from app.core.security import decode_access_token
 from app.core.url_safety import Resolver, system_resolver
 from app.db.session import get_session
@@ -157,3 +161,30 @@ async def rate_limit_auth(request: Request, store: AttemptStoreDep) -> None:
     client_ip = request.client.host if request.client else "unknown"
     key = f"{request.url.path}:{client_ip}"
     await enforce(request.app.state.auth_rate_limiter, store, key)
+
+
+SignInLimit = Callable[[str], AbstractAsyncContextManager[None]]
+
+
+def get_sign_in_limit(
+    request: Request, settings: SettingsDep, store: AttemptStoreDep
+) -> SignInLimit:
+    """Limit failed sign-ins per account, whatever address they come from (`rate_limit_auth`
+    limits each address). The login endpoint wraps its work in `sign_in_limit(email)`.
+
+    The key holds a digest of the email made with the app's secret, so the store never holds an
+    address that could be read or guessed back. Unknown emails are counted like real ones, so the
+    limit does not tell which accounts exist.
+    """
+    secret = settings.secret_key.get_secret_value().encode()
+
+    def limit(email: str) -> AbstractAsyncContextManager[None]:
+        digest = hmac.new(secret, email.encode(), hashlib.sha256).hexdigest()
+        return counting_failures(
+            request.app.state.login_failure_limiter, store, f"login-account:{digest}"
+        )
+
+    return limit
+
+
+SignInLimitDep = Annotated[SignInLimit, Depends(get_sign_in_limit)]

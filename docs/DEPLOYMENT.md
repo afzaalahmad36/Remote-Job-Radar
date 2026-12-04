@@ -115,6 +115,9 @@ requirement (this file grows with the project). Items that are already automatic
 - [ ] Rate limits are counted in Redis, shared by all API processes. While Redis is unavailable each
       process counts by itself (N processes allow N times as much) and logs `Rate limits are counted
       in this process only`. The keys hold client addresses and user ids until the window ends.
+- [ ] Failed sign-ins are also limited per account (`LOGIN_FAILURE_LIMIT_*`, 30 in 15 minutes).
+      Someone who knows an email can block its sign-in for that long. To lift it early, delete the
+      `ratelimit:login-account:*` keys in Redis (that lifts it for every account).
 - [ ] The 2-PDF slot limit lives in the API process: with N processes, up to 2N PDFs are read at once.
 - [ ] PDF reading memory cap (`CV_PDF_MEMORY_LIMIT_MB`) is enforced on Linux only.
 

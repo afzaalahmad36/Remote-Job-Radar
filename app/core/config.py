@@ -32,9 +32,13 @@ class Settings(BaseSettings):
 
     access_token_expire_minutes: int = Field(default=30, gt=0)
     refresh_token_expire_days: int = Field(default=7, gt=0)
-    # Max requests per client IP and auth endpoint within the window (in-process limiter).
+    # Max requests per client IP and auth endpoint within the window.
     auth_rate_limit_attempts: int = Field(default=10, gt=0)
     auth_rate_limit_window_seconds: int = Field(default=60, gt=0)
+    # Max failed sign-ins per account (email) within the window, from any address. Generous on
+    # purpose: anyone who knows an email can use it up and block that sign-in for the window.
+    login_failure_limit_attempts: int = Field(default=30, gt=0)
+    login_failure_limit_window_seconds: int = Field(default=900, gt=0)
     # How often Celery beat syncs every active source. At least 5 minutes: shorter than that
     # hammers the feeds' servers (and risks getting us blocked) for no real benefit.
     ingest_interval_minutes: int = Field(default=30, ge=5)

@@ -256,3 +256,9 @@ class FakeAttemptStore:
             return window_seconds
         self.counts[key] = self.counts.get(key, 0) + 1
         return None
+
+    async def forget(self, key: str) -> None:
+        if self.down:
+            raise AttemptStoreUnavailable("down")
+        if self.counts.get(key, 0) > 0:
+            self.counts[key] -= 1

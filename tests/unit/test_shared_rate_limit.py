@@ -15,8 +15,8 @@ from redis import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app import api_deps
-from app.core.exceptions import RateLimitError
-from app.core.rate_limit import AttemptStoreUnavailable, RateLimiter, enforce
+from app.core.exceptions import AuthenticationError, RateLimitError
+from app.core.rate_limit import AttemptStoreUnavailable, RateLimiter, counting_failures, enforce
 from app.models import User
 from app.tasks.rate_limits import (
     KEY_PREFIX,
@@ -89,6 +89,13 @@ class FakeSortedSets:
             raise self.error
         self.transactions += 1
         return [command() for command in self._queued]
+
+    def zpopmax(self, name: str) -> None:
+        if self.error:
+            raise self.error
+        entries = self.sets.get(name, {})
+        if entries:
+            del entries[max(entries, key=lambda member: entries[member])]
 
     def zrem(self, name: str, member: str) -> None:
         if self.zrem_error:
@@ -231,6 +238,83 @@ async def test_this_process_counts_while_the_store_cannot() -> None:
 
     with pytest.raises(RateLimitError):
         await enforce(limiter, store, "k")
+
+
+async def test_forgetting_takes_back_the_newest_attempt_only() -> None:
+    redis, clock = FakeSortedSets(), FakeClock()
+    store = store_on(redis, clock)
+    await store.hit("k", 2, 60)
+    clock.now += 30
+    await store.hit("k", 2, 60)
+
+    await store.forget("k")
+
+    assert list(redis.sets[KEY_PREFIX + "k"].values()) == [1000.0]
+    await store.forget("never-seen")  # no error
+
+
+async def test_forgetting_needs_redis_too() -> None:
+    redis, clock = FakeSortedSets(), FakeClock()
+    redis.error = RedisConnectionError(CANARY)
+
+    with pytest.raises(AttemptStoreUnavailable):
+        await store_on(redis, clock).forget("k")
+
+
+@pytest.mark.parametrize("store_down", [False, True])
+@pytest.mark.parametrize(
+    ("outcome", "counted"),
+    [(None, False), (AuthenticationError("no"), True), (OSError("database down"), False)],
+    ids=["success", "wrong-credentials", "our-fault"],
+)
+async def test_only_wrong_credentials_use_up_the_limit(
+    store_down: bool, outcome: Exception | None, counted: bool
+) -> None:
+    limiter, store = RateLimiter(max_attempts=1, window_seconds=60), FakeAttemptStore()
+    store.down = store_down
+
+    async def attempt() -> None:
+        async with counting_failures(limiter, store, "k"):
+            if outcome:
+                raise outcome
+
+    if outcome:
+        with pytest.raises(type(outcome)):
+            await attempt()
+    else:
+        await attempt()
+
+    if counted:
+        with pytest.raises(RateLimitError):
+            await enforce(limiter, store, "k")
+    else:
+        await enforce(limiter, store, "k")
+
+
+async def test_attempts_sent_together_cannot_pass_the_limit() -> None:
+    limiter, store = RateLimiter(max_attempts=3, window_seconds=60), FakeAttemptStore()
+    checked = 0
+
+    async def guess() -> None:
+        nonlocal checked
+        async with counting_failures(limiter, store, "k"):
+            await asyncio.sleep(0)  # all are in flight at once
+            checked += 1
+            raise AuthenticationError("no")
+
+    results = await asyncio.gather(*(guess() for _ in range(10)), return_exceptions=True)
+
+    assert checked == 3
+    assert sum(isinstance(result, RateLimitError) for result in results) == 7
+
+
+async def test_an_attempt_that_cannot_be_taken_back_stays_counted() -> None:
+    limiter, store = RateLimiter(max_attempts=1, window_seconds=60), FakeAttemptStore()
+
+    async with counting_failures(limiter, store, "k"):
+        store.down = True  # the store goes away while the password is being checked
+
+    assert store.counts == {"k": 1}
 
 
 USER_ID = uuid.UUID(int=7)

@@ -136,6 +136,11 @@ job-radar/
 - **Request IDs** (`app/core/request_id.py`): every response has `X-Request-ID`, made by the API
   (one sent by a client is ignored), and every log line written while the request is handled,
   Uvicorn's access and error lines included, has `request_id`. Task lines have none.
+- **Failed sign-ins per account** (`api_deps.get_sign_in_limit`): 30 in 15 minutes from any
+  address, beside the per-address limit; then 429, the right password included. Only wrong
+  credentials stay counted, an unknown email like a real one, and the key is an HMAC of the email.
+  Accepted cost: whoever knows an email can block its sign-in for the window (open sessions and
+  refresh are unaffected).
 - **Rate limits** (sign-in per client address; sync, extraction retry, re-score and CV upload per
   user): sliding windows counted in Redis (`tasks/rate_limits.py`), so all API processes share
   them; a refused attempt is not counted. If Redis cannot answer (1 s deadline), the process counts
@@ -627,6 +632,10 @@ REFRESH_TOKEN_EXPIRE_DAYS=7
 # Per client IP and auth endpoint. Rate limits are counted in Redis (in each process while it is down).
 AUTH_RATE_LIMIT_ATTEMPTS=10
 AUTH_RATE_LIMIT_WINDOW_SECONDS=60
+# Failed sign-ins per account, from any address. Anyone who knows an email can use these up and
+# block its sign-in for the window, so keep the number generous.
+LOGIN_FAILURE_LIMIT_ATTEMPTS=30
+LOGIN_FAILURE_LIMIT_WINDOW_SECONDS=900
 # Manual source syncs per user (each makes outbound HTTP requests).
 SYNC_RATE_LIMIT_ATTEMPTS=10
 SYNC_RATE_LIMIT_WINDOW_SECONDS=60

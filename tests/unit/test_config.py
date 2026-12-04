@@ -83,6 +83,8 @@ def test_token_and_rate_limit_defaults() -> None:
     assert settings.access_token_expire_minutes == 30
     assert settings.refresh_token_expire_days == 7
     assert (settings.auth_rate_limit_attempts, settings.auth_rate_limit_window_seconds) == (10, 60)
+    assert settings.login_failure_limit_attempts == 30
+    assert settings.login_failure_limit_window_seconds == 900
 
 
 def test_secret_key_is_hidden_in_repr() -> None:

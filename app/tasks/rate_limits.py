@@ -1,7 +1,8 @@
 """Rate-limit attempts in Redis, so every API process counts the same ones.
 
 One sorted set per key holds the times of the attempts still inside the window (a sliding window,
-like the in-memory limiter). Keys hold a user id or a client address and expire with the window.
+like the in-memory limiter). Keys hold a user id, a client address or a keyed digest of an email,
+and expire with the window.
 
 When Redis cannot answer, the store says so and then stays quiet for a few seconds, so that an
 outage costs one slow request now and then instead of a timeout on every sign-in.
@@ -50,18 +51,24 @@ class RedisAttemptStore:
         self._paused_until: float | None = None  # None: the last call worked
 
     async def hit(self, key: str, max_attempts: int, window_seconds: float) -> float | None:
+        return await self._call(
+            lambda: self._record(KEY_PREFIX + key, max_attempts, window_seconds)
+        )
+
+    async def forget(self, key: str) -> None:
+        # The newest entry. If others arrived meanwhile, the count still goes down by exactly one.
+        await self._call(lambda: self._client.zpopmax(KEY_PREFIX + key))
+
+    async def _call[Answer](self, command: Callable[[], Answer]) -> Answer:
         if self._paused_until is not None and self._pause_clock() < self._paused_until:
             raise AttemptStoreUnavailable("the shared store failed a moment ago")
         try:
-            wait = await asyncio.wait_for(
-                asyncio.to_thread(self._record, KEY_PREFIX + key, max_attempts, window_seconds),
-                self._call_timeout,
-            )
+            answer = await asyncio.wait_for(asyncio.to_thread(command), self._call_timeout)
         except (RedisError, OSError, TimeoutError) as error:
             self._failed(error)
             raise AttemptStoreUnavailable("the shared store is unavailable") from error
         self._recovered()
-        return wait
+        return answer
 
     def _record(self, name: str, max_attempts: int, window_seconds: float) -> float | None:
         now = self._clock()
