@@ -55,6 +55,12 @@ requirement (this file grows with the project). Items that are already automatic
 
       Check the size of the file before relying on it.
 
+- [ ] **Output of a failed migration is personal data too.** The application's logs never contain
+      an exception's message, but a migration that fails prints Python's own traceback, which can
+      quote a row. Treat that output like a backup.
+- [ ] **Postgres keeps its own log**, which by default records failing statements and their
+      `DETAIL` lines. The application cannot control it: restrict who can read it.
+
 ## 2. Secrets and configuration
 
 - [ ] `ENV=production`, and a `SECRET_KEY` of at least 32 random characters (the app refuses to

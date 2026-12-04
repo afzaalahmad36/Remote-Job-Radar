@@ -37,7 +37,7 @@ async def session_factory(settings: Settings) -> AsyncIterator[SessionFactory]:
     connections that belong to *its* loop, so a task must not use it. NullPool means no
     connection outlives the task, and `dispose()` closes the engine before the loop ends.
     """
-    engine = create_async_engine(settings.database_url, poolclass=NullPool)
+    engine = create_async_engine(settings.database_url, poolclass=NullPool, hide_parameters=True)
     try:
         yield async_sessionmaker(engine, expire_on_commit=False)
     finally:

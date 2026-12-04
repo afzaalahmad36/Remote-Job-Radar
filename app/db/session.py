@@ -18,7 +18,10 @@ def get_engine() -> AsyncEngine:
     "Async" means queries `await` instead of blocking the event loop; it needs an async driver,
     hence the `postgresql+asyncpg://` URL.
     """
-    return create_async_engine(get_settings().database_url, pool_pre_ping=True)
+    # hide_parameters: an error must not carry the query's values (see app/core/logging.py).
+    return create_async_engine(
+        get_settings().database_url, pool_pre_ping=True, hide_parameters=True
+    )
 
 
 @lru_cache

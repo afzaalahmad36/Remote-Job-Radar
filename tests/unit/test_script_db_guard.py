@@ -115,7 +115,11 @@ def test_a_writing_engine_connects_the_same_way_and_is_not_read_only(
 
     [(url, kwargs)] = engine_calls
     assert "@127.0.0.1:5434/" in url
-    assert kwargs == {"poolclass": NullPool, "connect_args": {"timeout": 10}}
+    assert kwargs == {
+        "poolclass": NullPool,
+        "hide_parameters": True,
+        "connect_args": {"timeout": 10},
+    }
 
 
 def test_no_script_opens_an_engine_of_its_own() -> None:

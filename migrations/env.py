@@ -49,7 +49,7 @@ def do_run_migrations(connection: Connection) -> None:
 async def run_async_migrations() -> None:
     # Alembic itself is synchronous, so we open an async connection and hand Alembic a sync
     # view of it with `run_sync`. NullPool: a one-off connection, closed right after.
-    connectable = create_async_engine(get_url(), poolclass=pool.NullPool)
+    connectable = create_async_engine(get_url(), poolclass=pool.NullPool, hide_parameters=True)
 
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)

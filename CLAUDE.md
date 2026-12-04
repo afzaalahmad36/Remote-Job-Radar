@@ -449,7 +449,14 @@ are not scored; the share is computed over the posts that remain.
 - Naming: `snake_case` functions/vars, `PascalCase` classes, `UPPER_SNAKE` constants. Schemas end with `Create`, `Update`, `Read`, `Out` as appropriate.
 - Prefer small functions (<40 lines) with a single responsibility. Docstrings on all public services (Google style, brief).
 - No bare `except:`. Catch specific exceptions; raise domain exceptions from services and map them to HTTP errors in `core/exceptions.py`.
-- Use `logging` (structured), never `print`.
+- Use `logging` (structured), never `print`. **An exception's message is never logged**
+  (`app/core/logging.py`): it can quote the values that caused it (SQLAlchemy's parameters,
+  Postgres's `Failing row contains (...)`, which for a CV or an application is the user's text).
+  The log has the type, the traceback and, for a database error, the SQLSTATE, constraint, table
+  and column. This covers the API, Uvicorn's and Celery's own lines. Every engine also sets
+  `hide_parameters=True` (a test checks). **Not covered:** an error that ends a process before
+  logging is set up or outside it (a failing migration, a manual script) is still printed by
+  Python with its message.
 - Use `pathlib`, f-strings, `dataclasses`/Pydantic over dicts for structured data.
 - Use timezone-aware UTC datetimes only.
 - No wildcard imports. Keep imports sorted (ruff handles it).

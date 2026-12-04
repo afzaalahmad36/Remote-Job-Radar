@@ -80,6 +80,7 @@ def read_only_engine(database_url: str) -> AsyncEngine:
     """An engine whose connections the server itself keeps read-only."""
     return create_async_engine(
         connect_url(database_url),
+        hide_parameters=True,
         connect_args={
             "timeout": CONNECT_TIMEOUT_SECONDS,
             "server_settings": {"default_transaction_read_only": "on"},
@@ -92,6 +93,7 @@ def writing_engine(database_url: str) -> AsyncEngine:
     return create_async_engine(
         connect_url(database_url),
         poolclass=NullPool,
+        hide_parameters=True,
         connect_args={"timeout": CONNECT_TIMEOUT_SECONDS},
     )
 
