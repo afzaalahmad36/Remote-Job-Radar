@@ -112,8 +112,10 @@ requirement (this file grows with the project). Items that are already automatic
 
 ## 4. Process limits (known, documented)
 
-- [ ] The auth, sync and CV-upload rate limiters and the 2-PDF slot limit live in the API process:
-      run one API process, or divide the limits by the number of processes.
+- [ ] Rate limits are counted in Redis, shared by all API processes. While Redis is unavailable each
+      process counts by itself (N processes allow N times as much) and logs `Rate limits are counted
+      in this process only`. The keys hold client addresses and user ids until the window ends.
+- [ ] The 2-PDF slot limit lives in the API process: with N processes, up to 2N PDFs are read at once.
 - [ ] PDF reading memory cap (`CV_PDF_MEMORY_LIMIT_MB`) is enforced on Linux only.
 
 ## 5. Web app (`frontend/`)

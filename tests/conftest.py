@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.api_deps import (
+    get_attempt_store,
     get_cv_embedding_queue,
     get_extraction_queue,
     get_match_queue,
@@ -26,6 +27,7 @@ from tests.db_utils import UnsafeDatabaseError, alembic_config, get_test_databas
 from tests.extraction_helpers import factory  # noqa: F401  (fixture)
 from tests.fakes import (
     UNREACHABLE_REDIS_URL,
+    FakeAttemptStore,
     FakeFailureStreaks,
     FakeFeedServer,
     FakeResolver,
@@ -127,8 +129,20 @@ def scoring_requests(monkeypatch: pytest.MonkeyPatch) -> ScoringRequests:
 
 
 @pytest.fixture
-def app(settings: Settings, resolver: FakeResolver, task_queue: FakeTaskQueue) -> FastAPI:
+def attempt_store() -> FakeAttemptStore:
+    """Where API tests count rate-limited attempts, instead of Redis."""
+    return FakeAttemptStore()
+
+
+@pytest.fixture
+def app(
+    settings: Settings,
+    resolver: FakeResolver,
+    task_queue: FakeTaskQueue,
+    attempt_store: FakeAttemptStore,
+) -> FastAPI:
     app = create_app(settings)
+    app.dependency_overrides[get_attempt_store] = lambda: attempt_store
     app.dependency_overrides[get_settings] = lambda: settings
     app.dependency_overrides[get_resolver] = lambda: resolver
     app.dependency_overrides[get_task_queue] = lambda: task_queue

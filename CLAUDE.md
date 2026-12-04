@@ -136,6 +136,11 @@ job-radar/
 - **Request IDs** (`app/core/request_id.py`): every response has `X-Request-ID`, made by the API
   (one sent by a client is ignored), and every log line written while the request is handled,
   Uvicorn's access and error lines included, has `request_id`. Task lines have none.
+- **Rate limits** (sign-in per client address; sync, extraction retry, re-score and CV upload per
+  user): sliding windows counted in Redis (`tasks/rate_limits.py`), so all API processes share
+  them; a refused attempt is not counted. If Redis cannot answer (1 s deadline), the process counts
+  in its own memory instead (`core/rate_limit.py::enforce`): never locked out, never unlimited, but
+  weaker while it lasts. Redis is then left alone for 10 s, and the outage is logged once.
 - **Failing sweeps** (`app/tasks/sweep_watch.py`): each of the three sweep tasks counts failed
   runs in a row in Redis. The third writes one ERROR line (`Sweep <name> has failed 3 times in a
   row (<type>)`), repeated every 12 more (about hourly), and a good run after that says it works
@@ -212,7 +217,7 @@ Migration note: `jobs.seniority` was free text that nothing wrote to. The migrat
 
 - `PUT /api/v1/cv`: the **request body is the file itself** (not multipart), with `Content-Type` `application/pdf`, `text/plain` or `application/octet-stream`; the content decides the format (`%PDF-` at the start means PDF, anything else must be UTF-8 text without NUL bytes), so a wrong header or file name changes nothing. It creates or replaces the caller's one CV and returns `CvRead` (id, `source_format`, `page_count`, `char_count`, the stored masked `text`, timestamps). `GET /api/v1/cv` returns it, `DELETE /api/v1/cv` deletes it (204). There is no CV id in the API, so a user only ever reaches their own; a missing CV is 404. Every endpoint needs a login (401).
 - Limits (settings `CV_*`): 2 MB per upload (413 `cv_too_large`, enforced while the body streams in, and from `Content-Length` when it is sent), 10 PDF pages (checked from the page tree **before** any text is extracted), 30,000 characters of text (a longer CV is refused, never cut), 5 uploads per user per 60 s (429). Other errors: 415 `cv_unsupported_type`, 422 `cv_unreadable` (damaged, password-protected, no text such as a scanned PDF, too many pages, too long, PDF read timed out), 503 `cv_busy` (all PDF-reading slots in use). Every message is a fixed phrase.
-- A PDF is read by `app/cv/pdf_worker.py` in a **separate Python process** (`python -I`, bytes in on stdin, one JSON line out, no file written, `setrlimit(RLIMIT_AS)` memory cap, `CV_PDF_MEMORY_LIMIT_MB`, 512 MB by default: enforced on Linux, not on Windows, ignored by macOS), started with a hard timeout (`CV_PDF_TIMEOUT_SECONDS`, 10 s) and **killed** when it expires; a thread cannot be killed, so a hostile PDF could pin one. At most 2 PDFs are read at the same moment per API process. **Both the upload rate limiter and this 2-PDF slot limit are per process** (memory of one API process, not shared): with N API processes or instances the real limits are N times higher, and both reset on restart. Moving the rate limiter to Redis is planned for Phase 7; until then, run a single API process, or divide the numbers. The reader is `pypdf` (BSD): keep it updated, because PDF parsers regularly get denial-of-service fixes. Two-column layouts may come out in the wrong order, and scanned PDFs have no text (no OCR).
+- A PDF is read by `app/cv/pdf_worker.py` in a **separate Python process** (`python -I`, bytes in on stdin, one JSON line out, no file written, `setrlimit(RLIMIT_AS)` memory cap, `CV_PDF_MEMORY_LIMIT_MB`, 512 MB by default: enforced on Linux, not on Windows, ignored by macOS), started with a hard timeout (`CV_PDF_TIMEOUT_SECONDS`, 10 s) and **killed** when it expires; a thread cannot be killed, so a hostile PDF could pin one. At most 2 PDFs are read at the same moment per API process. **This 2-PDF slot limit is per process** (memory of one API process): with N API processes or instances the real limit is N times higher. The upload rate limit is shared through Redis (section 4, "Rate limits"). The reader is `pypdf` (BSD): keep it updated, because PDF parsers regularly get denial-of-service fixes. Two-column layouts may come out in the wrong order, and scanned PDFs have no text (no OCR).
 - Stored text goes through `clean_cv_text` (NFC, line endings, control characters, runs of spaces and blank lines) and `mask_cv_text` (emails, phone numbers, links such as a GitHub or LinkedIn URL). Uploading again updates the same row in one `INSERT ... ON CONFLICT (user_id) DO UPDATE`. Curl examples (a raw body with `--data-binary` and a `Content-Type`, not `-F`) are in `docs/API_EXAMPLES.md`.
 
 ### CV skills, suggestions and job preferences (built in Phase 4, PR 2)
@@ -619,7 +624,7 @@ REDIS_URL=redis://localhost:6379/0
 SECRET_KEY=change-me
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 REFRESH_TOKEN_EXPIRE_DAYS=7
-# Per client IP and auth endpoint (in-process limiter, single instance only).
+# Per client IP and auth endpoint. Rate limits are counted in Redis (in each process while it is down).
 AUTH_RATE_LIMIT_ATTEMPTS=10
 AUTH_RATE_LIMIT_WINDOW_SECONDS=60
 # Manual source syncs per user (each makes outbound HTTP requests).

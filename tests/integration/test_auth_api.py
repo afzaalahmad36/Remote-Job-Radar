@@ -12,6 +12,7 @@ from app.core.rate_limit import RateLimiter
 from app.core.security import create_access_token, hash_refresh_token
 from app.models import RefreshToken, User
 from tests.auth_helpers import EMAIL, PASSWORD, bearer, login, register, register_and_login
+from tests.fakes import FakeAttemptStore
 
 
 async def test_register_creates_a_user_without_exposing_secrets(db_client: AsyncClient) -> None:
@@ -190,6 +191,26 @@ async def test_rate_limit_ignores_x_forwarded_for(app: FastAPI, db_client: Async
         statuses.append(response.status_code)
 
     assert statuses == [401, 401, 401, 429]
+
+
+async def test_attempts_are_counted_in_the_shared_store(
+    db_client: AsyncClient, attempt_store: FakeAttemptStore
+) -> None:
+    await login(db_client)
+    await login(db_client)
+
+    assert attempt_store.counts == {"/api/v1/auth/login:127.0.0.1": 2}
+
+
+async def test_sign_in_is_still_limited_while_the_shared_store_is_down(
+    app: FastAPI, db_client: AsyncClient, attempt_store: FakeAttemptStore
+) -> None:
+    app.state.auth_rate_limiter = RateLimiter(max_attempts=2, window_seconds=60)
+    attempt_store.down = True
+
+    statuses = [(await login(db_client)).status_code for _ in range(3)]
+
+    assert statuses == [401, 401, 429]  # allowed up to the limit, not locked out and not open
 
 
 async def test_a_refresh_token_is_not_accepted_as_an_access_token(db_client: AsyncClient) -> None:

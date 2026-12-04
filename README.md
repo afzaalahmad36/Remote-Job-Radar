@@ -340,8 +340,7 @@ backups outside the repository ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), "Backu
   a user session, so it is deferred.
 - **Sending email.** Drafts are templates you edit and send from your own mail program. The board
   has no drag-and-drop: a card moves through a menu.
-- **Deployment.** Docker Compose only; no hosted demo (Phase 7). The upload rate limiter is
-  in-process, so run one API process until it moves to Redis.
+- **Deployment.** Docker Compose only; no hosted demo (Phase 7).
 - **A better ranking.** The matching evaluation failed; improving it needs a new scorer version and
   a new protocol.
 

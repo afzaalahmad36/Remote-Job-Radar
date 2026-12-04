@@ -6,6 +6,7 @@ from pathlib import Path
 
 import httpx
 
+from app.core.rate_limit import AttemptStoreUnavailable
 from app.services.cooldown import CooldownUnavailable
 from tests.network_guard import UNREACHABLE_PORT
 
@@ -239,3 +240,19 @@ class FakeFailureStreaks:
 
     def clear(self, sweep: str) -> int:
         return self.counts.pop(sweep, 0)
+
+
+class FakeAttemptStore:
+    """Rate-limit attempts in memory, with no sense of time: nothing ever leaves a window."""
+
+    def __init__(self) -> None:
+        self.counts: dict[str, int] = {}
+        self.down = False
+
+    async def hit(self, key: str, max_attempts: int, window_seconds: float) -> float | None:
+        if self.down:
+            raise AttemptStoreUnavailable("down")
+        if self.counts.get(key, 0) >= max_attempts:
+            return window_seconds
+        self.counts[key] = self.counts.get(key, 0) + 1
+        return None

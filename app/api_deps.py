@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AuthenticationError
-from app.core.rate_limit import RateLimiter
+from app.core.rate_limit import AttemptStore, enforce
 from app.core.security import decode_access_token
 from app.core.url_safety import Resolver, system_resolver
 from app.db.session import get_session
@@ -20,6 +20,7 @@ from app.services.readiness import Check
 from app.services.sync_service import TaskQueue
 from app.tasks.locking import redis_job_locks_for, redis_locks_for
 from app.tasks.queue import CeleryTaskQueue
+from app.tasks.rate_limits import redis_attempt_store_for
 from app.tasks.readiness import redis_check_for
 
 # `Depends` is FastAPI's dependency injection: FastAPI calls get_settings() for each request
@@ -113,31 +114,39 @@ def get_redis_check(settings: SettingsDep) -> Check:
 RedisCheckDep = Annotated[Check, Depends(get_redis_check)]
 
 
-async def rate_limit_sync(request: Request, user: CurrentUserDep) -> None:
+def get_attempt_store(settings: SettingsDep) -> AttemptStore:
+    """Where rate-limit attempts are counted; tests override this."""
+    return redis_attempt_store_for(settings.redis_url)
+
+
+AttemptStoreDep = Annotated[AttemptStore, Depends(get_attempt_store)]
+
+
+async def rate_limit_sync(request: Request, user: CurrentUserDep, store: AttemptStoreDep) -> None:
     """Limit manual syncs per user: each one makes outbound HTTP requests on the server."""
-    limiter: RateLimiter = request.app.state.sync_rate_limiter
-    limiter.check(f"sync:{user.id}")
+    await enforce(request.app.state.sync_rate_limiter, store, f"sync:{user.id}")
 
 
-async def rate_limit_extract(request: Request, user: CurrentUserDep) -> None:
+async def rate_limit_extract(
+    request: Request, user: CurrentUserDep, store: AttemptStoreDep
+) -> None:
     """Limit extraction retries per user, in a bucket of their own (not shared with syncs)."""
-    limiter: RateLimiter = request.app.state.extract_rate_limiter
-    limiter.check(f"extract:{user.id}")
+    await enforce(request.app.state.extract_rate_limiter, store, f"extract:{user.id}")
 
 
-async def rate_limit_rescore(request: Request, user: CurrentUserDep) -> None:
+async def rate_limit_rescore(
+    request: Request, user: CurrentUserDep, store: AttemptStoreDep
+) -> None:
     """Limit manual re-scores per user, in a bucket of their own."""
-    limiter: RateLimiter = request.app.state.rescore_rate_limiter
-    limiter.check(f"rescore:{user.id}")
+    await enforce(request.app.state.rescore_rate_limiter, store, f"rescore:{user.id}")
 
 
-async def rate_limit_cv(request: Request, user: CurrentUserDep) -> None:
+async def rate_limit_cv(request: Request, user: CurrentUserDep, store: AttemptStoreDep) -> None:
     """Limit CV uploads per user: each PDF is read in a separate process."""
-    limiter: RateLimiter = request.app.state.cv_rate_limiter
-    limiter.check(f"cv:{user.id}")
+    await enforce(request.app.state.cv_rate_limiter, store, f"cv:{user.id}")
 
 
-async def rate_limit_auth(request: Request) -> None:
+async def rate_limit_auth(request: Request, store: AttemptStoreDep) -> None:
     """Limit each client IP per auth endpoint.
 
     The key is the socket peer address. Uvicorn must run with `--no-proxy-headers` (as the
@@ -145,6 +154,6 @@ async def rate_limit_auth(request: Request) -> None:
     header and let anyone dodge the limit. Behind a reverse proxy, enabling forwarded headers
     for that proxy's address only is a deploy-time task (see the deferred items in the PR).
     """
-    limiter: RateLimiter = request.app.state.auth_rate_limiter
     client_ip = request.client.host if request.client else "unknown"
-    limiter.check(f"{request.url.path}:{client_ip}")
+    key = f"{request.url.path}:{client_ip}"
+    await enforce(request.app.state.auth_rate_limiter, store, key)
