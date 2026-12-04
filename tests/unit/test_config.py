@@ -231,3 +231,17 @@ def test_llm_min_post_chars_must_be_below_the_input_limit() -> None:
         make_settings(llm_min_post_chars="2000", llm_max_input_chars="1500")
 
     assert make_settings(llm_min_post_chars="0").llm_min_post_chars == 0
+
+
+@pytest.mark.parametrize("secret", ["short", "x" * 31, "x" * 40 + " ", "\u00e9" * 40])
+def test_a_weak_or_unusable_proxy_secret_is_refused_without_printing_it(secret: str) -> None:
+    with pytest.raises(ValidationError) as error:
+        make_settings(proxy_shared_secret=secret)
+
+    assert "PROXY_SHARED_SECRET" in str(error.value)
+    assert secret not in str(error.value)
+
+
+def test_the_proxy_secret_is_off_by_default_and_hidden() -> None:
+    assert make_settings().proxy_shared_secret.get_secret_value() == ""
+    assert "p" * 40 not in repr(make_settings(proxy_shared_secret="p" * 40))

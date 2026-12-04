@@ -5,10 +5,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 from app.core.rate_limit import RateLimiter
 from app.core.security import create_access_token, hash_refresh_token
 from app.models import RefreshToken, User
@@ -282,6 +283,27 @@ async def test_the_store_never_holds_the_email(
     assert len(key.removeprefix("login-account:")) == 64
     assert EMAIL.split("@")[0] not in key
     assert hashlib.sha256(EMAIL.encode()).hexdigest() not in key  # keyed with the app's secret
+
+
+PROXY_SECRET = "proxy-secret-for-tests-0123456789abcdef"
+
+
+@pytest.mark.parametrize(("sent", "shared"), [(PROXY_SECRET, False), ("not-the-secret", True)])
+async def test_visitors_behind_the_web_server_get_their_own_limit_only_with_the_secret(
+    app: FastAPI, db_client: AsyncClient, settings: Settings, sent: str, shared: bool
+) -> None:
+    configured = settings.model_copy(update={"proxy_shared_secret": SecretStr(PROXY_SECRET)})
+    app.dependency_overrides[get_settings] = lambda: configured
+    app.state.auth_rate_limiter = RateLimiter(max_attempts=1, window_seconds=60)
+    body = {"email": EMAIL, "password": "wrong-password"}
+
+    statuses = []
+    for visitor in ("203.0.113.1", "203.0.113.2", "203.0.113.1"):  # all over one connection
+        named = {"X-Client-IP": visitor, "X-Proxy-Secret": sent}
+        response = await db_client.post("/api/v1/auth/login", json=body, headers=named)
+        statuses.append(response.status_code)
+
+    assert statuses == ([401, 429, 429] if shared else [401, 401, 429])
 
 
 async def test_a_refresh_token_is_not_accepted_as_an_access_token(db_client: AsyncClient) -> None:

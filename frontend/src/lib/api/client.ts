@@ -31,6 +31,7 @@ export interface ApiRequest {
   body?: BodyInit;
   contentType?: string;
   timeoutMs?: number; // longer than the default only where the API itself needs longer
+  visitor?: Record<string, string>; // for the auth calls only (lib/server/visitor.ts)
 }
 
 function apiUrl(path: string): URL {
@@ -44,8 +45,8 @@ function apiUrl(path: string): URL {
   return url;
 }
 
-function headersFor({ token, contentType }: ApiRequest): Headers {
-  const headers = new Headers({ Accept: "application/json" });
+function headersFor({ token, contentType, visitor }: ApiRequest): Headers {
+  const headers = new Headers({ ...visitor, Accept: "application/json" });
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (contentType) headers.set("Content-Type", contentType);
   return headers;

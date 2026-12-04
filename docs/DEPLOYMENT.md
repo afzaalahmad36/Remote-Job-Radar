@@ -125,9 +125,18 @@ requirement (this file grows with the project). Items that are already automatic
 
 - [ ] `APP_ORIGIN` is the one public `https://` address (Compose sets the local one). It decides
       which requests may change anything, and https turns on `Secure` cookies.
-- [ ] `API_INTERNAL_URL` reaches the API over a private network. The web app needs no secret: do
-      not give it the API's.
+- [ ] `API_INTERNAL_URL` reaches the API over a private network. Never give the web app the API's
+      `SECRET_KEY` or provider keys.
 - [ ] **One web server process only**: the shared token refresh lives in its memory. Not suitable
       for serverless hosting as it is.
 - [ ] No `Strict-Transport-Security` header is sent yet: add it with the public https address.
-- [ ] All web users reach the API from the web server's address, so they share one auth rate limit.
+- [ ] **Behind a reverse proxy**, set `PROXY_SHARED_SECRET` (the same random value for the API and
+      the web app, for example `python -c "import secrets; print(secrets.token_urlsafe(32))"`)
+      and `TRUSTED_PROXY_COUNT` (web only). Without them all web users share the web server's
+      address, and so one auth rate limit.
+      - The count is the number of proxies that **append** to `X-Forwarded-For`, usually 1. Set it
+        only if the web app cannot be reached around them, or a visitor can choose their address.
+      - Check it after deploying: sign in from two networks and look at the keys
+        `ratelimit:/api/v1/auth/login:*` in Redis. They must show the visitors' own public
+        addresses. A wrong secret or count raises no error; the limit is just shared again.
+      - Limits are per address: a visitor with a whole IPv6 range has many.

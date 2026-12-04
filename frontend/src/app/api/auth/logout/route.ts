@@ -6,6 +6,7 @@ import { clearedCookies, readSession } from "@/lib/server/cookies";
 import { hasAllowedOrigin } from "@/lib/server/origin";
 import { forgetRefresh } from "@/lib/server/refresh";
 import { done, failure } from "@/lib/server/respond";
+import { visitorOf } from "@/lib/server/visitor";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +17,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const { refresh } = readSession(request.cookies, secure);
   if (!refresh) return done(clearedCookies(secure));
   forgetRefresh(refresh); // so the map cannot hand out a revoked pair
+  const visitor = visitorOf(request.headers);
   try {
     await apiFetch("/api/v1/auth/logout", {
       method: "POST",
+      visitor,
       contentType: "application/json",
       body: JSON.stringify({ refresh_token: refresh }),
     });

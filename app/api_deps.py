@@ -8,6 +8,7 @@ from fastapi import Depends, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_address import client_address
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AuthenticationError
 from app.core.rate_limit import AttemptStore, counting_failures, enforce
@@ -150,17 +151,17 @@ async def rate_limit_cv(request: Request, user: CurrentUserDep, store: AttemptSt
     await enforce(request.app.state.cv_rate_limiter, store, f"cv:{user.id}")
 
 
-async def rate_limit_auth(request: Request, store: AttemptStoreDep) -> None:
+async def rate_limit_auth(request: Request, settings: SettingsDep, store: AttemptStoreDep) -> None:
     """Limit each client IP per auth endpoint.
 
-    The key is the socket peer address. Uvicorn must run with `--no-proxy-headers` (as the
-    Dockerfile does), or it would rewrite this address from a client-supplied X-Forwarded-For
-    header and let anyone dodge the limit. Behind a reverse proxy, enabling forwarded headers
-    for that proxy's address only is a deploy-time task (see the deferred items in the PR).
+    The address is the connection's own, unless the web app's server names the visitor and proves
+    itself with PROXY_SHARED_SECRET (app/core/client_address.py). Uvicorn must run with
+    `--no-proxy-headers` (as the Dockerfile does), or it would rewrite the connection's address
+    from a client-supplied X-Forwarded-For header and let anyone dodge the limit.
     """
-    client_ip = request.client.host if request.client else "unknown"
-    key = f"{request.url.path}:{client_ip}"
-    await enforce(request.app.state.auth_rate_limiter, store, key)
+    peer = request.client.host if request.client else "unknown"
+    address = client_address(peer, request.headers, settings.proxy_shared_secret.get_secret_value())
+    await enforce(request.app.state.auth_rate_limiter, store, f"{request.url.path}:{address}")
 
 
 SignInLimit = Callable[[str], AbstractAsyncContextManager[None]]

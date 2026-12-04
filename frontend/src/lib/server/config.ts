@@ -26,3 +26,21 @@ export function appOrigin(): string {
 export function usesSecureCookies(): boolean {
   return appOrigin().startsWith("https://");
 }
+
+/**
+ * Set when proxies stand in front of the web server: how many of them add to `X-Forwarded-For`,
+ * and the secret the API shares with us, so that it believes the visitor's address we pass on.
+ * Null by default. Only set the count when every request has to come through those proxies:
+ * otherwise a visitor writes that header, and so chooses their own address.
+ */
+export function trustedProxy(): { count: number; secret: string } | null {
+  const count = process.env.TRUSTED_PROXY_COUNT || "0";
+  if (!/^[0-9]$/.test(count)) throw new Error("TRUSTED_PROXY_COUNT must be a number from 0 to 9");
+  if (count === "0") return null;
+  const secret = process.env.PROXY_SHARED_SECRET ?? "";
+  // The API asks the same of it (app/core/config.py).
+  if (!/^[!-~]{32,}$/.test(secret)) {
+    throw new Error("PROXY_SHARED_SECRET must be at least 32 characters, without spaces");
+  }
+  return { count: Number(count), secret };
+}

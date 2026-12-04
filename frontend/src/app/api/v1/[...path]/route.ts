@@ -14,6 +14,7 @@ import {
 import { hasAllowedOrigin } from "@/lib/server/origin";
 import { apiFailure, done, failure, jsonText } from "@/lib/server/respond";
 import { callAsUser } from "@/lib/server/session";
+import { visitorOf } from "@/lib/server/visitor";
 
 export const dynamic = "force-dynamic";
 
@@ -64,8 +65,11 @@ async function forward(
     if (!("contentType" in read)) return read;
     payload = read;
   }
-  const result = await callAsUser(session, (token) =>
-    apiFetch(target.path, { method, token, timeoutMs: target.body?.timeoutMs, ...payload }),
+  const result = await callAsUser(
+    session,
+    (token) =>
+      apiFetch(target.path, { method, token, timeoutMs: target.body?.timeoutMs, ...payload }),
+    visitorOf(request.headers),
   );
   if (result.kind === "ended") return failure(401, "session_ended", clearedCookies(secure));
   // Written even on failure: after a refresh the old token is used up.
