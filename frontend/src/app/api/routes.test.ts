@@ -72,6 +72,65 @@ describe.each([
   });
 });
 
+describe("the visitor's address", () => {
+  const SECRET = "proxy-secret-for-tests-0123456789abcdef";
+  // What a visitor could try: their own versions of our two headers.
+  const FORGED = { "x-client-ip": "192.0.2.66", "x-proxy-secret": "guess" };
+  const FORWARDED = { ...FORGED, "x-forwarded-for": "198.51.100.1, 203.0.113.7" };
+  const sent = () =>
+    fetchMock.mock.calls.map(([url, init]) => {
+      const headers = new Headers(init!.headers);
+      return [
+        new URL(String(url)).pathname.replace("/api/v1/", ""),
+        headers.get("x-client-ip"),
+        headers.get("x-proxy-secret"),
+      ];
+    });
+
+  async function useEveryAuthCall(): Promise<void> {
+    api({
+      "auth/register": () => json(201, USER),
+      "auth/login": () => json(200, TOKENS),
+      "auth/refresh": () => json(200, TOKENS),
+      "auth/logout": () => new Response(null, { status: 204 }),
+      "users/me": () => json(200, USER),
+    });
+    await register(post("/api/auth/register", CREDENTIALS, FORWARDED));
+    await login(post("/api/auth/login", CREDENTIALS, FORWARDED));
+    await logout(post("/api/auth/logout", undefined, { ...FORWARDED, cookie: SESSION }));
+    const request = new NextRequest(`${ORIGIN}/api/v1/users/me`, {
+      headers: { ...FORWARDED, cookie: "rjr_refresh=refresh-9" },
+    });
+    await forward(request, { params: Promise.resolve({ path: ["users", "me"] }) });
+  }
+
+  it("goes with every auth call, and the secret with nothing else", async () => {
+    vi.stubEnv("TRUSTED_PROXY_COUNT", "1");
+    vi.stubEnv("PROXY_SHARED_SECRET", SECRET);
+
+    await useEveryAuthCall();
+
+    const visitor = ["203.0.113.7", SECRET];
+    expect(sent()).toEqual([
+      ["auth/register", ...visitor],
+      ["auth/login", ...visitor],
+      ["auth/login", ...visitor],
+      ["auth/logout", ...visitor],
+      ["auth/refresh", ...visitor],
+      ["users/me", null, null],
+    ]);
+  });
+
+  it("is not sent without a trusted proxy, whatever the browser claims", async () => {
+    vi.stubEnv("TRUSTED_PROXY_COUNT", "");
+
+    await useEveryAuthCall();
+
+    expect(sent()).toHaveLength(6);
+    expect(sent().every(([, address, secret]) => address === null && secret === null)).toBe(true);
+  });
+});
+
 describe("login", () => {
   it("puts the tokens in httpOnly cookies and in no body", async () => {
     api({ "auth/login": () => json(200, TOKENS) });

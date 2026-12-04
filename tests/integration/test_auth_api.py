@@ -1,17 +1,20 @@
+import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import FastAPI
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 from app.core.rate_limit import RateLimiter
 from app.core.security import create_access_token, hash_refresh_token
 from app.models import RefreshToken, User
 from tests.auth_helpers import EMAIL, PASSWORD, bearer, login, register, register_and_login
+from tests.fakes import FakeAttemptStore
 
 
 async def test_register_creates_a_user_without_exposing_secrets(db_client: AsyncClient) -> None:
@@ -190,6 +193,117 @@ async def test_rate_limit_ignores_x_forwarded_for(app: FastAPI, db_client: Async
         statuses.append(response.status_code)
 
     assert statuses == [401, 401, 401, 429]
+
+
+async def test_attempts_are_counted_in_the_shared_store(
+    db_client: AsyncClient, attempt_store: FakeAttemptStore
+) -> None:
+    await login(db_client)
+    await login(db_client)
+
+    assert attempt_store.counts["/api/v1/auth/login:127.0.0.1"] == 2
+
+
+async def test_sign_in_is_still_limited_while_the_shared_store_is_down(
+    app: FastAPI, db_client: AsyncClient, attempt_store: FakeAttemptStore
+) -> None:
+    app.state.auth_rate_limiter = RateLimiter(max_attempts=2, window_seconds=60)
+    attempt_store.down = True
+
+    statuses = [(await login(db_client)).status_code for _ in range(3)]
+
+    assert statuses == [401, 401, 429]  # allowed up to the limit, not locked out and not open
+
+
+def limit_accounts(app: FastAPI, failures: int) -> None:
+    app.state.auth_rate_limiter = RateLimiter(max_attempts=1000, window_seconds=60)
+    app.state.login_failure_limiter = RateLimiter(max_attempts=failures, window_seconds=900)
+
+
+async def test_an_account_is_blocked_after_too_many_failures_from_any_address(
+    app: FastAPI, db_client: AsyncClient
+) -> None:
+    limit_accounts(app, failures=3)
+    await register(db_client)
+
+    statuses = []
+    for i, email in enumerate([EMAIL, EMAIL.upper(), f"  {EMAIL}  "]):  # one account, however typed
+        transport = ASGITransport(app=app, client=(f"203.0.113.{i}", 5000))
+        async with AsyncClient(transport=transport, base_url="http://test") as elsewhere:
+            statuses.append((await login(elsewhere, email, "wrong-password")).status_code)
+    blocked = await login(db_client)  # even the right password, until the window passes
+
+    assert statuses == [401, 401, 401]
+    assert blocked.status_code == 429
+    assert blocked.json()["code"] == "rate_limited"
+    assert 1 <= int(blocked.headers["retry-after"]) <= 900
+
+
+@pytest.mark.parametrize("store_down", [False, True])
+async def test_successful_sign_ins_do_not_use_up_the_account_limit(
+    app: FastAPI, db_client: AsyncClient, attempt_store: FakeAttemptStore, store_down: bool
+) -> None:
+    limit_accounts(app, failures=2)
+    await register(db_client)
+    attempt_store.down = store_down
+
+    successes = [(await login(db_client)).status_code for _ in range(5)]
+    first_failure = await login(db_client, password="wrong-password")
+    between = await login(db_client)
+    second_failure = await login(db_client, password="wrong-password")
+    after = await login(db_client)
+
+    assert successes == [200] * 5
+    assert [first_failure.status_code, between.status_code] == [401, 200]
+    assert [second_failure.status_code, after.status_code] == [401, 429]
+
+
+async def test_the_limit_does_not_tell_which_accounts_exist(
+    app: FastAPI, db_client: AsyncClient
+) -> None:
+    limit_accounts(app, failures=1)
+    await register(db_client)
+
+    answers = []
+    for email in (EMAIL, "nobody@example.com"):
+        first = await login(db_client, email, "wrong-password")
+        second = await login(db_client, email, "wrong-password")
+        answers.append((first.status_code, first.json(), second.status_code, second.json()))
+
+    assert answers[0] == answers[1]
+    assert (answers[0][0], answers[0][2]) == (401, 429)
+
+
+async def test_the_store_never_holds_the_email(
+    db_client: AsyncClient, attempt_store: FakeAttemptStore
+) -> None:
+    await login(db_client, password="wrong-password")
+
+    (key,) = [k for k in attempt_store.counts if k.startswith("login-account:")]
+    assert len(key.removeprefix("login-account:")) == 64
+    assert EMAIL.split("@")[0] not in key
+    assert hashlib.sha256(EMAIL.encode()).hexdigest() not in key  # keyed with the app's secret
+
+
+PROXY_SECRET = "proxy-secret-for-tests-0123456789abcdef"
+
+
+@pytest.mark.parametrize(("sent", "shared"), [(PROXY_SECRET, False), ("not-the-secret", True)])
+async def test_visitors_behind_the_web_server_get_their_own_limit_only_with_the_secret(
+    app: FastAPI, db_client: AsyncClient, settings: Settings, sent: str, shared: bool
+) -> None:
+    configured = settings.model_copy(update={"proxy_shared_secret": SecretStr(PROXY_SECRET)})
+    app.dependency_overrides[get_settings] = lambda: configured
+    app.state.auth_rate_limiter = RateLimiter(max_attempts=1, window_seconds=60)
+    body = {"email": EMAIL, "password": "wrong-password"}
+
+    statuses = []
+    for visitor in ("203.0.113.1", "203.0.113.2", "203.0.113.1"):  # all over one connection
+        named = {"X-Client-IP": visitor, "X-Proxy-Secret": sent}
+        response = await db_client.post("/api/v1/auth/login", json=body, headers=named)
+        statuses.append(response.status_code)
+
+    assert statuses == ([401, 429, 429] if shared else [401, 401, 429])
 
 
 async def test_a_refresh_token_is_not_accepted_as_an_access_token(db_client: AsyncClient) -> None:

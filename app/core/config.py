@@ -6,6 +6,8 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_PRODUCTION_SECRET_LENGTH = 32
+# Printable ASCII without spaces, so it travels in a header unchanged.
+PROXY_SECRET_PATTERN = r"[!-~]{32,}"
 MAX_LLM_REQUEST_TIMEOUT_SECONDS = 25.0  # see app/extraction/limits.py for why it is capped
 
 
@@ -32,9 +34,16 @@ class Settings(BaseSettings):
 
     access_token_expire_minutes: int = Field(default=30, gt=0)
     refresh_token_expire_days: int = Field(default=7, gt=0)
-    # Max requests per client IP and auth endpoint within the window (in-process limiter).
+    # Max requests per client IP and auth endpoint within the window.
     auth_rate_limit_attempts: int = Field(default=10, gt=0)
     auth_rate_limit_window_seconds: int = Field(default=60, gt=0)
+    # Lets the web app's server say which address a visitor came from, for the per-address auth
+    # limit (app/core/client_address.py). Empty: the connection's own address is always used.
+    proxy_shared_secret: SecretStr = SecretStr("")
+    # Max failed sign-ins per account (email) within the window, from any address. Generous on
+    # purpose: anyone who knows an email can use it up and block that sign-in for the window.
+    login_failure_limit_attempts: int = Field(default=30, gt=0)
+    login_failure_limit_window_seconds: int = Field(default=900, gt=0)
     # How often Celery beat syncs every active source. At least 5 minutes: shorter than that
     # hammers the feeds' servers (and risks getting us blocked) for no real benefit.
     ingest_interval_minutes: int = Field(default=30, ge=5)
@@ -117,6 +126,14 @@ class Settings(BaseSettings):
     embedding_model_revision: str = "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
     # Where the weights are (fastembed's cache layout). The image puts them in /models.
     embedding_cache_dir: str = "/models"
+
+    @field_validator("proxy_shared_secret")
+    @classmethod
+    def _check_proxy_secret(cls, value: SecretStr) -> SecretStr:
+        secret = value.get_secret_value()
+        if secret and not re.fullmatch(PROXY_SECRET_PATTERN, secret):
+            raise ValueError("PROXY_SHARED_SECRET must be at least 32 characters, without spaces")
+        return value
 
     @field_validator("embedding_provider", mode="before")
     @classmethod

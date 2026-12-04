@@ -9,8 +9,8 @@ matches, jobs, the applications board, sources, the CV page and preferences. The
 <http://127.0.0.1:3000>; see the root README. No Node is needed for that.
 
 - The image ([Dockerfile](Dockerfile)) runs Next.js's standalone server as a non-root user.
-- The `web` service gets only `APP_ORIGIN` and `API_INTERNAL_URL`, written in `docker-compose.yml`,
-  and never the `.env` file. To publish another address, change the port and `APP_ORIGIN` together.
+- The `web` service gets only `APP_ORIGIN`, `API_INTERNAL_URL` and the two proxy settings (off by
+  default), written in `docker-compose.yml`, and never the `.env` file. To publish another address, change the port and `APP_ORIGIN` together.
 
 ## Develop
 
@@ -131,7 +131,10 @@ Limits:
 - **One server process only.** The shared refresh lives in memory. With several instances (such as
   serverless hosting), parallel requests can still sign a user out. To be solved before deployment.
 - For 30 seconds, a stolen old refresh token would get the new pair without being detected.
-- The API limits sign-in attempts per IP address, and all web users share the web server's.
+- The API limits sign-in attempts per IP address, and all web users share the web server's, unless
+  a reverse proxy is configured (`TRUSTED_PROXY_COUNT`, `PROXY_SHARED_SECRET`;
+  `docs/DEPLOYMENT.md`). Then the web server passes each visitor's address on with the auth calls
+  (`lib/server/visitor.ts`).
 - After sign-out, an access token already issued keeps working at the API until it expires.
 
 ## ESLint version

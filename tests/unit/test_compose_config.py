@@ -35,13 +35,16 @@ def test_only_the_api_and_web_publish_a_port_and_only_on_localhost(
     assert published == {"api": ["127.0.0.1:8000:8000"], "web": ["127.0.0.1:3000:3000"]}
 
 
-def test_the_web_app_gets_its_two_addresses_and_no_secret(services: dict[str, Any]) -> None:
+def test_the_web_app_gets_only_its_own_settings(services: dict[str, Any]) -> None:
     web = services["web"]
 
     assert "env_file" not in web  # .env holds SECRET_KEY and API keys
     assert web["environment"] == {
         "APP_ORIGIN": "http://127.0.0.1:3000",  # the published address, or sign-in is refused
         "API_INTERNAL_URL": "http://api:8000",
+        # off unless set; the proxy secret only lets the web name a visitor's address
+        "TRUSTED_PROXY_COUNT": "${TRUSTED_PROXY_COUNT:-0}",
+        "PROXY_SHARED_SECRET": "${PROXY_SHARED_SECRET:-}",
     }
     assert "volumes" not in web
 

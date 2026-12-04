@@ -44,9 +44,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     register_exception_handlers(app)
     add_request_ids(app)  # after CORS, so it wraps it: preflight answers get an ID too
-    # One limiter per app instance, kept on app.state so each test app starts with a clean slate.
+    # Each limiter holds the numbers of one limit. Attempts are counted in Redis, and in the
+    # limiter's own memory while Redis is unavailable (app/core/rate_limit.py).
     app.state.auth_rate_limiter = RateLimiter(
         settings.auth_rate_limit_attempts, settings.auth_rate_limit_window_seconds
+    )
+    app.state.login_failure_limiter = RateLimiter(
+        settings.login_failure_limit_attempts, settings.login_failure_limit_window_seconds
     )
     app.state.sync_rate_limiter = RateLimiter(
         settings.sync_rate_limit_attempts, settings.sync_rate_limit_window_seconds

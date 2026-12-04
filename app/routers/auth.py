@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Response, status
 
-from app.api_deps import SessionDep, SettingsDep, rate_limit_auth
+from app.api_deps import SessionDep, SettingsDep, SignInLimitDep, rate_limit_auth
 from app.schemas.auth import LoginCreate, RefreshCreate, TokenOut, UserCreate, UserRead
 from app.services import auth_service
 from app.services.auth_service import TokenPair
@@ -23,8 +23,12 @@ async def register(body: UserCreate, session: SessionDep) -> UserRead:
 
 
 @router.post("/login")
-async def login(body: LoginCreate, session: SessionDep, settings: SettingsDep) -> TokenOut:
-    return _token_out(await auth_service.login(session, settings, body.email, body.password))
+async def login(
+    body: LoginCreate, session: SessionDep, settings: SettingsDep, sign_in_limit: SignInLimitDep
+) -> TokenOut:
+    async with sign_in_limit(body.email):  # 429 once the account has failed too often
+        pair = await auth_service.login(session, settings, body.email, body.password)
+    return _token_out(pair)
 
 
 @router.post("/refresh")

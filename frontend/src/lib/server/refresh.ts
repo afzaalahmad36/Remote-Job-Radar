@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { ApiError, apiFetch } from "@/lib/api/client";
 
 import type { Tokens } from "./cookies";
+import type { Visitor } from "./visitor";
 
 // How long a finished refresh still answers for the old token: for a request that was already on
 // its way, or a response the browser never received. The cost: for this long, someone who stole
@@ -52,11 +53,12 @@ function isTokens(body: unknown): body is Tokens {
   );
 }
 
-async function callRefresh(refreshToken: string): Promise<Tokens> {
+async function callRefresh(refreshToken: string, visitor: Visitor): Promise<Tokens> {
   let body: unknown;
   try {
     const response = await apiFetch("/api/v1/auth/refresh", {
       method: "POST",
+      visitor,
       contentType: "application/json",
       body: JSON.stringify({ refresh_token: refreshToken }),
     });
@@ -74,7 +76,7 @@ async function callRefresh(refreshToken: string): Promise<Tokens> {
  * The new token pair for this refresh token. Callers with the same token share one API call and
  * get the same pair. Throws ApiError; a failure is not remembered, so the next request tries again.
  */
-export function refreshTokens(refreshToken: string): Promise<Tokens> {
+export function refreshTokens(refreshToken: string, visitor: Visitor = {}): Promise<Tokens> {
   const key = keyOf(refreshToken);
   const existing = entries.get(key);
   if (existing && existing.expiresAt > Date.now()) return existing.result;
@@ -86,7 +88,7 @@ export function refreshTokens(refreshToken: string): Promise<Tokens> {
   }
   // No `await` between the lookup above and `set` below: that is what makes this single-flight.
   // JavaScript runs this stretch without another request getting in between.
-  const entry: Entry = { result: callRefresh(refreshToken), expiresAt: Infinity };
+  const entry: Entry = { result: callRefresh(refreshToken, visitor), expiresAt: Infinity };
   entries.set(key, entry);
   entry.result.then(
     (tokens) => {

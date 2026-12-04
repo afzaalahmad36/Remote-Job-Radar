@@ -185,11 +185,16 @@ services:
       context: ./frontend
     image: remote-job-radar-web:dev
     # No `env_file`, on purpose: .env holds SECRET_KEY and API keys, and the web app needs none.
+    # Compose copies in only the two proxy settings below, both off unless you set them.
     environment:
       # The one address the site is opened at: changes from any other are refused, localhost
       # included. Keep it equal to the published port.
       APP_ORIGIN: http://127.0.0.1:3000
       API_INTERNAL_URL: http://api:8000
+      # Only behind a reverse proxy of your own (docs/DEPLOYMENT.md). The api reads the same
+      # secret from .env.
+      TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-0}
+      PROXY_SHARED_SECRET: ${PROXY_SHARED_SECRET:-}
     ports:
       - "127.0.0.1:3000:3000" # reachable from this machine only, not from the network
     depends_on:

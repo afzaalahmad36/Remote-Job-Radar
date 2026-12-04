@@ -323,8 +323,7 @@ A CV without a usable vector scores the newest `MATCH_CANDIDATES` jobs on skills
   embedding that was merely re-checked also refreshes `embedded_at`, which can cause one cheap extra
   run (unchanged scores are not rewritten).
 - Scores are a few seconds to a few minutes behind a change (a 5-second publish delay, then the
-  queue); `scoring` in the API says so. A deployment with several API processes still has the
-  per-process rate limiter (see CLAUDE.md), including the one on `POST /matches/rescore`.
+  queue); `scoring` in the API says so.
 
 ## 9. Keeping matches fresh (Phase 4, PR 5)
 

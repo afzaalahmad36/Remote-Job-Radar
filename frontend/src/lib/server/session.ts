@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/api/client";
 
 import type { Tokens } from "./cookies";
 import { refreshTokens } from "./refresh";
+import type { Visitor } from "./visitor";
 
 /**
  * What the route handler has to do with the answer.
@@ -31,6 +32,7 @@ const DEAD_REFRESH = new Set([401, 422]);
 export async function callAsUser(
   session: Session,
   call: (accessToken: string) => Promise<Response>,
+  visitor: Visitor = {}, // sent with a refresh, which the API limits per address
 ): Promise<SessionResult> {
   let access = session.access;
   let tokens: Tokens | undefined; // set once we have refreshed
@@ -40,7 +42,7 @@ export async function callAsUser(
     if (!access) {
       if (!session.refresh) return { kind: "ended" };
       try {
-        tokens = await refreshTokens(session.refresh);
+        tokens = await refreshTokens(session.refresh, visitor);
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
         if (DEAD_REFRESH.has(error.status)) return { kind: "ended" };
