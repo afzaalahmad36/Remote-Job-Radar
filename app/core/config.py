@@ -4,8 +4,12 @@ from typing import Literal, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 MIN_PRODUCTION_SECRET_LENGTH = 32
+# The passwords of the examples in this repo (docker-compose.yml, .env.example).
+DEFAULT_DATABASE_PASSWORDS = frozenset({"postgres", "change-me"})
 # Printable ASCII without spaces, so it travels in a header unchanged.
 PROXY_SECRET_PATTERN = r"[!-~]{32,}"
 MAX_LLM_REQUEST_TIMEOUT_SECONDS = 25.0  # see app/extraction/limits.py for why it is capped
@@ -192,6 +196,28 @@ class Settings(BaseSettings):
                 raise ValueError("LLM_EXTRACTION_ENABLED needs LLM_MODEL_EXTRACTION")
             if self.llm_provider == "gemini" and not self.gemini_api_key.get_secret_value():
                 raise ValueError("LLM_PROVIDER=gemini needs GEMINI_API_KEY")
+        return self
+
+    @model_validator(mode="after")
+    def _reject_the_default_database_password_in_production(self) -> Self:
+        if self.env != "production":
+            return self
+        try:
+            url = make_url(self.database_url)
+        except (ArgumentError, ValueError):  # their messages can quote the URL, password included
+            raise ValueError("DATABASE_URL is not a valid database URL") from None
+        passwords = {url.password, url.query.get("password")}  # a driver accepts either place
+        if passwords & DEFAULT_DATABASE_PASSWORDS:
+            raise ValueError("DATABASE_URL must not use an example password in production")
+        return self
+
+    @model_validator(mode="after")
+    def _reject_open_cors_origins_in_production(self) -> Self:
+        """The dashboard needs no CORS at all (its server calls the API), so empty is fine."""
+        if self.env == "production" and any(
+            "*" in origin or not origin.startswith("https://") for origin in self.cors_origins_list
+        ):
+            raise ValueError("CORS_ORIGINS may only list exact https:// origins in production")
         return self
 
     @model_validator(mode="after")

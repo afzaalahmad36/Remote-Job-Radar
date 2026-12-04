@@ -85,7 +85,11 @@ requirement (this file grows with the project). Items that are already automatic
 - [ ] `ENV=production`, and a `SECRET_KEY` of at least 32 random characters (the app refuses to
       start otherwise).
 - [ ] `LLM_PROVIDER=fake` and `EMBEDDING_PROVIDER=fake` are refused in production (by design).
-- [ ] `CORS_ORIGINS` lists the real front-end origin only.
+- [ ] `DATABASE_URL` has a password of your own. With `ENV=production` the app refuses the example
+      ones (`postgres`, `change-me`), so the stock `docker-compose.yml`, which sets `postgres`,
+      does not start in production.
+- [ ] `CORS_ORIGINS` is empty (the dashboard needs none) or lists exact `https://` origins. In
+      production the app refuses `*` and anything not https.
 - [ ] `.env` is never committed. `LLM_EXTRACTION_ENABLED` stays `false` until you mean to ask a
       provider (a deliberate edit).
 
@@ -129,7 +133,9 @@ requirement (this file grows with the project). Items that are already automatic
       `SECRET_KEY` or provider keys.
 - [ ] **One web server process only**: the shared token refresh lives in its memory. Not suitable
       for serverless hosting as it is.
-- [ ] No `Strict-Transport-Security` header is sent yet: add it with the public https address.
+- [ ] With an https `APP_ORIGIN`, pages send `Strict-Transport-Security: max-age=31536000` (no
+      subdomains, no preload). A browser then refuses plain http for that host for a year, so keep
+      https working. The proxy in front should redirect http to https: the app does not.
 - [ ] **Behind a reverse proxy**, set `PROXY_SHARED_SECRET` (the same random value for the API and
       the web app, for example `python -c "import secrets; print(secrets.token_urlsafe(32))"`)
       and `TRUSTED_PROXY_COUNT` (web only). Without them all web users share the web server's

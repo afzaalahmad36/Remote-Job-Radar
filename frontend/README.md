@@ -124,7 +124,8 @@ httpOnly cookies, so page scripts cannot read them, and call the API for the bro
   one refresh (`refresh.ts`), and its result is kept for 30 seconds for requests still on their way.
 - **CSRF:** a request that changes something must have `Origin` equal to `APP_ORIGIN`.
 - **Security policy:** `src/proxy.ts` allows only scripts carrying a per-request nonce, so every
-  page is rendered per request.
+  page is rendered per request. With an https `APP_ORIGIN` it also sends
+  `Strict-Transport-Security` (one year, this host only).
 
 Limits:
 

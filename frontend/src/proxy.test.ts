@@ -29,4 +29,16 @@ describe("proxy", () => {
     expect(policy()).toMatch(/'nonce-[A-Za-z0-9+/=]{20,}'/);
     expect(policy()).not.toBe(policy());
   });
+
+  it.each([
+    ["https://jobs.example.com", "max-age=31536000"],
+    ["http://127.0.0.1:3000", null], // a browser must not be told to demand https of this machine
+    ["http://localhost:3000", null],
+  ])("with APP_ORIGIN %s sends the https-only header %s", (origin, expected) => {
+    vi.stubEnv("APP_ORIGIN", origin);
+
+    const response = proxy(new NextRequest(`${origin}/login`));
+
+    expect(response.headers.get("strict-transport-security")).toBe(expected);
+  });
 });

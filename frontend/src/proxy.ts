@@ -1,8 +1,16 @@
 // Next.js runs this before a page is rendered (it was called "middleware" before Next.js 16).
-// It only sets the Content Security Policy. It does no authentication: the `/api` routes do.
+// It only sets security headers that depend on the request or on settings read at run time.
+// It does no authentication: the `/api` routes do.
 import { type NextRequest, NextResponse } from "next/server";
 
 import { usesSecureCookies } from "@/lib/server/config";
+
+/**
+ * Tells a browser to use only https for this host for a year, even if someone types or links the
+ * http address. A browser remembers it, so it cannot be taken back quickly. Not for subdomains:
+ * they may belong to others, as on a hosting provider's shared domain.
+ */
+export const HSTS = "max-age=31536000";
 
 /**
  * Which scripts and other things a page may load. A script runs only if it carries this request's
@@ -30,12 +38,15 @@ export function contentSecurityPolicy(nonce: string, secure: boolean, dev: boole
 export function proxy(request: NextRequest): NextResponse {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const dev = process.env.NODE_ENV === "development";
-  const policy = contentSecurityPolicy(nonce, usesSecureCookies(), dev);
+  const secure = usesSecureCookies(); // true when APP_ORIGIN is https
+  const policy = contentSecurityPolicy(nonce, secure, dev);
 
   const headers = new Headers(request.headers);
   headers.set("Content-Security-Policy", policy); // where Next.js looks for the nonce
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy); // what the browser enforces
+  // Here and not in next.config.ts, whose headers are fixed when the app is built.
+  if (secure) response.headers.set("Strict-Transport-Security", HSTS);
   return response;
 }
 

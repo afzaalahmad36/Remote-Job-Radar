@@ -72,6 +72,72 @@ def test_production_accepts_a_long_secret_key() -> None:
     assert settings.env == "production"
 
 
+def make_production(**overrides: str) -> Settings:
+    return make_settings(env="production", secret_key="x" * 32, **overrides)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql+asyncpg://postgres:postgres@db:5432/jobradar",  # what Compose uses
+        "postgresql+asyncpg://admin:change-me@db.example.com/jobradar",
+        "postgresql+asyncpg://admin:%70ostgres@db/jobradar",  # the same word, percent-encoded
+        "postgresql+asyncpg://admin@db/jobradar?password=postgres",
+    ],
+)
+def test_production_refuses_an_example_database_password(url: str) -> None:
+    with pytest.raises(ValidationError, match="example password"):
+        make_production(database_url=url)
+
+    make_settings(database_url=url)  # fine on a development machine
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql+asyncpg://postgres:a-long-random-one@db/jobradar",  # the user name may stay
+        "postgresql+asyncpg://postgres:postgres-9f3k@db/jobradar",
+        "postgresql+asyncpg:///jobradar?host=/var/run/postgresql",  # no password at all
+    ],
+)
+def test_production_accepts_another_database_password(url: str) -> None:
+    make_production(database_url=url)
+
+
+@pytest.mark.parametrize(
+    "url", ["not a url with secret-word", "postgresql://u:secret-word@db:port/x"]
+)
+def test_an_unreadable_database_url_is_refused_without_quoting_it(url: str) -> None:
+    with pytest.raises(ValidationError, match="not a valid database URL") as error:
+        make_production(database_url=url)
+
+    assert "secret-word" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "origins",
+    [
+        "*",
+        "https://*.example.com",
+        "http://app.example.com",
+        "http://localhost:3000",  # what .env.example has: for development only
+        "https://app.example.com,http://other.example.com",
+        "app.example.com",
+        "null",
+    ],
+)
+def test_production_refuses_open_or_plain_cors_origins(origins: str) -> None:
+    with pytest.raises(ValidationError, match="CORS_ORIGINS"):
+        make_production(cors_origins=origins)
+
+    make_settings(cors_origins=origins)  # development is not checked
+
+
+@pytest.mark.parametrize("origins", ["", "https://app.example.com, https://other.example.com"])
+def test_production_accepts_exact_https_origins_or_none(origins: str) -> None:
+    make_production(cors_origins=origins)
+
+
 @pytest.mark.parametrize("env", ["development", "test"])
 def test_other_environments_allow_a_short_secret_key(env: str) -> None:
     make_settings(env=env, secret_key="change-me")  # no error
