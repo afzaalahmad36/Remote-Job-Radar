@@ -85,7 +85,11 @@ requirement (this file grows with the project). Items that are already automatic
 - [ ] `ENV=production`, and a `SECRET_KEY` of at least 32 random characters (the app refuses to
       start otherwise).
 - [ ] `LLM_PROVIDER=fake` and `EMBEDDING_PROVIDER=fake` are refused in production (by design).
-- [ ] `CORS_ORIGINS` lists the real front-end origin only.
+- [ ] `DATABASE_URL` has a password of your own. With `ENV=production` the app refuses the example
+      ones (`postgres`, `change-me`), so the stock `docker-compose.yml`, which sets `postgres`,
+      does not start in production.
+- [ ] `CORS_ORIGINS` is empty (the dashboard needs none) or lists exact `https://` origins. In
+      production the app refuses `*` and anything not https.
 - [ ] `.env` is never committed. `LLM_EXTRACTION_ENABLED` stays `false` until you mean to ask a
       provider (a deliberate edit).
 

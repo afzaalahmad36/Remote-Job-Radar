@@ -160,6 +160,8 @@ job-radar/
   Redis (one PING, no retries) side by side, 2 s each; 200 or 503 `not_ready`, and `checks` holds
   only `ok` / `unavailable` (never a reason; the log gets the exception type). No login.
 - **Config via environment only** (`app/core/config.py`). No hard-coded secrets, URLs or model names.
+  With `ENV=production` the app refuses to start with a weak `SECRET_KEY`, an example database
+  password, a wildcard or non-https CORS origin, or a fake provider.
 - **Dependency injection** via FastAPI `Depends` (session, current user, settings) to keep code testable.
 
 ---
@@ -630,7 +632,8 @@ DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/jobradar
 # Tests use this and never DATABASE_URL; the database must be named jobradar_test or the run aborts.
 TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/jobradar_test
 REDIS_URL=redis://localhost:6379/0
-# In production the app refuses to start if SECRET_KEY is "change-me" or shorter than 32 chars.
+# In production the app refuses to start if SECRET_KEY is "change-me" or shorter than 32 chars, if
+# DATABASE_URL uses an example password, or if CORS_ORIGINS holds "*" or anything not https.
 SECRET_KEY=change-me
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 REFRESH_TOKEN_EXPIRE_DAYS=7
