@@ -33,7 +33,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     setup_logging(settings.env)
 
-    app = FastAPI(title="Remote Job Radar")
+    # In production the interactive docs and the schema are not served: a public site has no need
+    # to show every route. `app.openapi()` still works in code, which scripts/export_openapi uses.
+    docs_enabled = settings.env != "production"
+    app = FastAPI(
+        title="Remote Job Radar",
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
+    )
     # allow_credentials stays False (the default): auth will use an Authorization header, not
     # cookies, and browsers reject credentials combined with a wildcard origin anyway.
     app.add_middleware(

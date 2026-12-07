@@ -48,8 +48,10 @@ job-radar/
 ├── README.md
 ├── pyproject.toml
 ├── docker-compose.yml
+├── docker-compose.demo.yml     # overlay: a second copy of the stack for a tunnel demo (docs/DEMO_TUNNEL.md)
 ├── Dockerfile
 ├── .env.example
+├── .env.demo.example           # placeholders for the demo stack; the real .env.demo is git-ignored
 ├── alembic.ini
 ├── migrations/                 # Alembic versions
 ├── app/
@@ -116,7 +118,7 @@ job-radar/
 │   ├── integration/
 │   ├── conftest.py
 │   └── *_helpers.py, fakes.py  # shared setup and test doubles
-├── scripts/                    # manual CLI helpers: try_extraction, eval_label, eval_*, recompute_extractions, calibrate_similarity, eval_match_sheet / eval_match_label / eval_match_score (the matching evaluation, docs/MATCHING.md section 10), seed_demo (never run by CI or app code; the web-e2e CI job does run seed_demo), export_openapi (writes frontend/openapi.json; a test fails if it is stale), plus check_no_cv_files (rejects CV files and database dumps; run by pre-commit and by a test) and db_guard (the one place a script opens a database engine)
+├── scripts/                    # manual CLI helpers: try_extraction, eval_label, eval_*, recompute_extractions, calibrate_similarity, eval_match_sheet / eval_match_label / eval_match_score (the matching evaluation, docs/MATCHING.md section 10), seed_demo (never run by CI or app code; the web-e2e CI job does run seed_demo), create_user (makes or deletes one account by hand when sign-up is closed: random password printed once, refuses `ENV=production` without `--allow-production`, writes only to a database named `jobradar`), export_openapi (writes frontend/openapi.json; a test fails if it is stale), plus check_no_cv_files (rejects CV files and database dumps; run by pre-commit and by a test) and db_guard (the one place a script opens a database engine)
 └── frontend/                   # Next.js app (Phase 6: sign-in, matches, jobs, sources, CV, skills and preferences; Phase 5: the applications board; its own Dockerfile and the Compose service `web`; see frontend/README.md). src/lib/matches/explain.ts mirrors app/matching/reasons.py by hand. The browser never calls the API: src/lib/server/ holds tokens, refresh and the forwarding allow-list
 ```
 
@@ -159,9 +161,21 @@ job-radar/
   (`services/readiness.py`, `tasks/readiness.py`) is readiness: the database (`SELECT 1`) and
   Redis (one PING, no retries) side by side, 2 s each; 200 or 503 `not_ready`, and `checks` holds
   only `ok` / `unavailable` (never a reason; the log gets the exception type). No login.
+- **API docs** (`app/main.py`): `/docs`, `/redoc` and `/openapi.json` are served only when
+  `ENV` is not `production`; there they answer 404. `create_app(...).openapi()` still works in
+  code, so `scripts/export_openapi` is unaffected. The web app has no page, route or file with
+  those names and its allow-list cannot forward them (`frontend/src/api-docs-hidden.test.ts`).
 - **Config via environment only** (`app/core/config.py`). No hard-coded secrets, URLs or model names.
   With `ENV=production` the app refuses to start with a weak `SECRET_KEY`, an example database
-  password, a wildcard or non-https CORS origin, or a fake provider.
+  password, a wildcard or non-https CORS origin, a fake provider, or no choice for
+  `REGISTRATION_ENABLED`.
+- **Registration** (`REGISTRATION_ENABLED`, `api_deps.require_registration_open`): unset or blank
+  is open (local use); production refuses to start until it is `true` or `false`. When `false`,
+  `POST /auth/register` answers 403 `registration_closed` before the body is validated or the
+  database is touched, so the answer is identical for a new email and a taken one and for a
+  malformed body. Sign-in is unaffected. The web app reads the same variable (docker-compose
+  passes it): `/register` then shows a plain message and the sign-in page drops its link; the
+  API stays the real gate.
 - **Dependency injection** via FastAPI `Depends` (session, current user, settings) to keep code testable.
 
 ---
@@ -517,6 +531,11 @@ cp .env.example .env
 docker compose up --build
 # never scale beat: exactly one scheduler must run (`--scale worker=N` is fine)
 
+# a SECOND stack for a short tunnel demo (own project name, volume, images and env file `.env.demo`;
+# ENV=production, no model, sign-up closed, only the dashboard published on 127.0.0.1:3200). Steps,
+# warnings and teardown (`down -v`, always with -p) are in docs/DEMO_TUNNEL.md; the tunnel is opened by hand.
+docker compose -p remote-job-radar-demo -f docker-compose.yml -f docker-compose.demo.yml --env-file .env.demo up --build -d
+
 # or run on the host: needs your own Postgres/Redis, set in .env (DATABASE_URL, REDIS_URL)
 uv run alembic upgrade head
 uv run uvicorn app.main:create_app --factory --no-proxy-headers --reload
@@ -602,6 +621,10 @@ uv run python -m scripts.calibrate_similarity --no-cv
 # fixed public one (throwaway local database only); `--reset` deletes only the demo user. It refuses ENV=production,
 # a database not named jobradar and a remote host. Walkthrough: docs/API_EXAMPLES.md (PowerShell).
 uv run python -m scripts.seed_demo
+# One account by hand (for REGISTRATION_ENABLED=false). Creates it with a random password printed ONCE, or
+# --delete removes it and all it owns after you type the email back (--yes skips that). Local database named
+# jobradar only; with ENV=production it refuses unless --allow-production (which also allows a non-local host).
+uv run python -m scripts.create_user someone@example.com
 # Connectivity ping: ONE real request with fixed text (no database, no stored post) to check the key,
 # endpoint and request shape. It shows the body field names and asks for confirmation. Levels:
 # 1 = model + input + generation_config; 2 = + system_instruction + store=false; 3 = + the JSON-schema
@@ -633,7 +656,8 @@ DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/jobradar
 TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/jobradar_test
 REDIS_URL=redis://localhost:6379/0
 # In production the app refuses to start if SECRET_KEY is "change-me" or shorter than 32 chars, if
-# DATABASE_URL uses an example password, or if CORS_ORIGINS holds "*" or anything not https.
+# DATABASE_URL uses an example password, or if CORS_ORIGINS holds "*" or anything not https, or
+# if REGISTRATION_ENABLED is not set to true or false.
 SECRET_KEY=change-me
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 REFRESH_TOKEN_EXPIRE_DAYS=7
@@ -717,6 +741,9 @@ TELEGRAM_API_ID=
 TELEGRAM_API_HASH=
 TELEGRAM_SESSION_PATH=./.sessions/telegram
 CORS_ORIGINS=http://localhost:3000
+# Whether anyone can create an account. Blank: open, except with ENV=production, which refuses to
+# start until you write true or false. The web app reads the same value (docker-compose passes it).
+REGISTRATION_ENABLED=
 ENV=development
 ```
 
@@ -761,7 +788,7 @@ Never commit `.env` or Telegram session files. Keep them in `.gitignore`.
 
 **Deferred: Telegram ingestion.** It needs a Telegram API application and a user session, and the owner has only a personal account for now. The `SourceFetcher` interface and the `telegram` source type are in place so it can be added later without touching the rest of the pipeline. Phase 2 is otherwise complete.
 
-**Current phase:** Phases 1 to 6 are complete (Telegram deferred); **Phase 7 (hardening and deployment) is next**. Phase 5 was built in 3 PRs: `feat/applications-api` (the tables and `/api/v1/applications`, see "Applications"), `feat/email-drafts` (the template draft endpoint, see "Email drafts") and `feat/web-applications` (the board, see "The board in the dashboard"). Phase 6, the dashboard (`frontend/`), runs as the Compose service `web`. To settle before deployment (Phase 7): the shared token refresh works with one web process only. Phase 4 — CV, embeddings and matching (no LLM is used on a CV) — was built in 6 PRs: (1) `feat/cv-storage`: CV upload (`PUT/GET/DELETE /api/v1/cv`, PDF or plain text as the raw request body, PDFs read in a killable subprocess), the privacy tests; (2) `feat/cv-skills-preferences`: CV skills (extracted, then editable), suggestions, job preferences (built, see "CV skills, suggestions and job preferences"); (3) `feat/embeddings`: embeddings with fastembed and pgvector, the `worker-embed` service, a memory gate (built, see "Embeddings"); (4) `feat/job-scoring`: the 0-100 score, hard filters, the explanation and the `job_matches` table (built, see "Job scoring"); (5) `feat/match-api-cache`: the `match_status` table, the scoring task and sweep, the triggers and the match endpoints (built, see "Keeping matches fresh"); (6) evaluation and demo, in two parts: part 1 `feat/matching-eval-demo` (built and merged: the protocol fixed first, the blind labelling tools, the results in `docs/MATCHING.md` sections 10 to 12, verdict FAIL against the pass rule, no re-tuning) and part 2 `feat/readme-demo` (the recruiter README with its Results section, the PowerShell walkthrough in `docs/API_EXAMPLES.md`, `scripts/seed_demo.py` with 20 invented posts in `tests/fixtures/demo/`, and the screenshot checklist in `docs/demo/`; a test keeps the README's headline numbers equal to `docs/ACCURACY.md` and `docs/MATCHING.md`). Phase 3 (below) is finished and merged.
+**Current phase:** Phases 1 to 6 are complete (Telegram deferred); **Phase 7 (hardening and deployment) is in progress**: the hardening PRs A to C are merged; PR D1 (branch `feat/demo-and-registration`: the demo GIF, `REGISTRATION_ENABLED`, `scripts/create_user.py`, the API docs off in production, and `docker-compose.demo.yml` for showing the dashboard over a tunnel the owner opens by hand, see `docs/DEMO_TUNNEL.md`) is open; D2 (a production Compose file with Caddy) is a plan only and nothing is deployed. Phase 5 was built in 3 PRs: `feat/applications-api` (the tables and `/api/v1/applications`, see "Applications"), `feat/email-drafts` (the template draft endpoint, see "Email drafts") and `feat/web-applications` (the board, see "The board in the dashboard"). Phase 6, the dashboard (`frontend/`), runs as the Compose service `web`. To settle before deployment (Phase 7): the shared token refresh works with one web process only. Phase 4 — CV, embeddings and matching (no LLM is used on a CV) — was built in 6 PRs: (1) `feat/cv-storage`: CV upload (`PUT/GET/DELETE /api/v1/cv`, PDF or plain text as the raw request body, PDFs read in a killable subprocess), the privacy tests; (2) `feat/cv-skills-preferences`: CV skills (extracted, then editable), suggestions, job preferences (built, see "CV skills, suggestions and job preferences"); (3) `feat/embeddings`: embeddings with fastembed and pgvector, the `worker-embed` service, a memory gate (built, see "Embeddings"); (4) `feat/job-scoring`: the 0-100 score, hard filters, the explanation and the `job_matches` table (built, see "Job scoring"); (5) `feat/match-api-cache`: the `match_status` table, the scoring task and sweep, the triggers and the match endpoints (built, see "Keeping matches fresh"); (6) evaluation and demo, in two parts: part 1 `feat/matching-eval-demo` (built and merged: the protocol fixed first, the blind labelling tools, the results in `docs/MATCHING.md` sections 10 to 12, verdict FAIL against the pass rule, no re-tuning) and part 2 `feat/readme-demo` (the recruiter README with its Results section, the PowerShell walkthrough in `docs/API_EXAMPLES.md`, `scripts/seed_demo.py` with 20 invented posts in `tests/fixtures/demo/`, and the screenshot checklist in `docs/demo/`; a test keeps the README's headline numbers equal to `docs/ACCURACY.md` and `docs/MATCHING.md`). Phase 3 (below) is finished and merged.
 
 **Phase 3 summary:** rules-first extraction. Done: rules, merge, schema, provider-agnostic client with the Gemini adapter, the manual `scripts/try_extraction.py` (its `--ping` levels 1-3 were run against the real Gemini API by the owner with gemini-3.5-flash-lite, level 3 validated against `JobExtraction`). The DB state (extraction columns, `llm_usage`, migration), the service's rules phase (hash reuse, compare-and-set writes), the model path (request budgets, throttle, reservation rows, shared cooldown, validation retry, stack grounding), the Celery task `extract_job`, the post-ingest hook, the extraction sweep and `POST /jobs/{id}/extract` are built and tested with fakes only; the kill switch is off, so no real provider has been asked by the pipeline. The accuracy evaluation tooling is built (`scripts/eval_label.py` to label blind, `try_extraction.py --eval` to score, the pass rule in section 6); 30 posts have been labelled and scored (numbers and run records in `docs/ACCURACY.md`): the 90% target was not met, and `rules_v2` came out of the diagnosis of that run. `scripts/recompute_extractions.py` resets old rules-only rows so the sweep redoes them, and `scripts/eval_complete_labels.py` completes the labels in a second pass. Open items: (1) one row of `docs/ACCURACY.md` is still unfilled (stored extraction, first-pass labels, after the `rules_v2` recompute); (2) the owner decides whether to turn the model on (the kill switch, a `.env` edit) and, if so, compares it with rules only on fresh labels. Also optional: a read-only change to hide `not_a_job` in `GET /jobs`. The Ollama adapter comes on request.
 

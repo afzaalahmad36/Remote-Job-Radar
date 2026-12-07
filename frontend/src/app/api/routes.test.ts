@@ -195,6 +195,29 @@ describe("register", () => {
     expect(calledPaths()).toEqual(["auth/register"]);
   });
 
+  it("refuses at once when sign-up is closed, without reading the body or calling the API", async () => {
+    vi.stubEnv("REGISTRATION_ENABLED", "false");
+
+    const closed = await register(post("/api/auth/register", CREDENTIALS));
+    const garbage = await register(post("/api/auth/register", { email: 5 }));
+
+    for (const response of [closed, garbage]) {
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ code: "registration_closed" });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("passes on a closed answer from the API (the pages and the API disagree)", async () => {
+    api({ "auth/register": () => json(403, { code: "registration_closed" }) });
+
+    const response = await register(post("/api/auth/register", CREDENTIALS));
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ code: "registration_closed" });
+    expect(calledPaths()).toEqual(["auth/register"]);
+  });
+
   it("says that the account exists when only the sign-in fails", async () => {
     api({ "auth/register": () => json(201, USER), "auth/login": () => json(429, {}) });
 

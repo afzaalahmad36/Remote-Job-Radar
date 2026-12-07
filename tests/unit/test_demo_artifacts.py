@@ -37,3 +37,30 @@ def test_the_checks_themselves_catch_what_they_should() -> None:
     for name, text in samples.items():
         assert FORBIDDEN[name].search(text), name
     assert not FORBIDDEN["an email not on example.com"].search("jobs@example.com")
+
+
+# The GIF cannot be read by a test: the human checklist (every frame) is what checks its content.
+ROOT = DEMO.parent.parent
+GIF = DEMO / "demo.gif"
+MAX_GIF_BYTES = 3 * 1024 * 1024
+
+
+def test_the_demo_gif_is_a_small_gif() -> None:
+    data = GIF.read_bytes()
+
+    assert data[:6] in (b"GIF87a", b"GIF89a")
+    assert len(data) <= MAX_GIF_BYTES
+
+
+def test_no_demo_file_name_looks_like_a_cv() -> None:
+    # scripts/check_no_cv_files.py would reject it; the test says why the GIF is called demo.gif.
+    assert [p.name for p in DEMO.iterdir() if "cv" in p.name.lower()] == []
+
+
+def test_the_readme_shows_the_gif_with_alt_text() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+
+    match = re.search(r"!\[([^\]]+)\]\(docs/demo/demo\.gif\)", readme)
+
+    assert match is not None
+    assert len(match.group(1)) >= 20

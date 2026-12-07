@@ -1,5 +1,6 @@
 import { AuthForm } from "@/components/auth-form";
 import { messageFor } from "@/lib/messages";
+import { registrationOpen } from "@/lib/server/config";
 
 export const dynamic = "force-dynamic";
 
@@ -13,5 +14,6 @@ export default async function LoginPage({
 }) {
   const { notice } = await searchParams;
   const known = typeof notice === "string" && NOTICES.has(notice);
-  return <AuthForm mode="login" notice={known ? messageFor(notice) : undefined} />;
+  const shownNotice = known ? messageFor(notice) : undefined;
+  return <AuthForm mode="login" notice={shownNotice} canRegister={registrationOpen()} />;
 }

@@ -19,6 +19,10 @@ This is a portfolio project, built phase by phase with tests alongside each feat
 are done (API, auth, ingestion, extraction, CV, embeddings, matching, application tracking and the
 web dashboard); hardening and deployment are next ([what is not built](#what-is-not-built)).
 
+![A 20-second screen recording of the dashboard with invented data: signing in, the ranked matches, one score explained, and the applications board](docs/demo/demo.gif)
+
+*The dashboard in 20 seconds. Invented jobs and CV; no embedding model, so scores use skills only.*
+
 ![One job's score explained in the dashboard: the skills the CV has, the one it is missing, and the filters](docs/demo/07-web-explanation.png)
 
 *One score explained in the dashboard. Invented job and CV; no embedding model, so skills only.
@@ -160,7 +164,7 @@ docker compose up --build -d --wait
 
 The **dashboard** is on <http://127.0.0.1:3000>. Type `127.0.0.1`, not `localhost`: pages load
 there too, but signing in is refused. The API is on <http://localhost:8000>, with interactive docs
-at <http://localhost:8000/docs>. To follow the logs: `docker compose logs -f`.
+at <http://localhost:8000/docs> (only when `ENV` is not `production`). To follow the logs: `docker compose logs -f`.
 
 **Embeddings and the LLM are off by default** (`EMBEDDING_PROVIDER=none`, `LLM_PROVIDER=none`,
 `LLM_EXTRACTION_ENABLED=false`): the pipeline then runs on rules and skill overlap only. To turn the
@@ -200,6 +204,8 @@ The seed script writes only to a database named `jobradar` on this machine, refu
 `ENV=production` and makes no network or provider request. `--demo-password` gives a fixed,
 **public** password (`demo@example.com` / `demo-password-local-only`) for a throwaway local database
 only. Screenshots and transcripts of the demo are in [docs/demo/](docs/demo/).
+
+To let a reviewer try the dashboard for a short while without hosting anything, [docs/DEMO_TUNNEL.md](docs/DEMO_TUNNEL.md) runs a second copy of the stack on your machine behind a temporary tunnel you open yourself. It says plainly what that exposes: a CV a reviewer uploads lands on your machine, and the tunnel provider sees the traffic.
 
 **5. Stop.** `docker compose down` stops and removes the containers and **keeps your data**.
 `docker compose down -v` also deletes the volumes, **including the database**. Delete the override
@@ -340,7 +346,8 @@ backups outside the repository ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), "Backu
   a user session, so it is deferred.
 - **Sending email.** Drafts are templates you edit and send from your own mail program. The board
   has no drag-and-drop: a card moves through a menu.
-- **Deployment.** Docker Compose only; no hosted demo (Phase 7).
+- **Deployment.** Docker Compose only; no hosted demo (Phase 7). A temporary tunnel demo from your own
+  machine is described in [docs/DEMO_TUNNEL.md](docs/DEMO_TUNNEL.md).
 - **A better ranking.** The matching evaluation failed; improving it needs a new scorer version and
   a new protocol.
 

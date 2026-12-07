@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.client_address import client_address
 from app.core.config import Settings, get_settings
-from app.core.exceptions import AuthenticationError
+from app.core.exceptions import AuthenticationError, RegistrationClosedError
 from app.core.rate_limit import AttemptStore, counting_failures, enforce
 from app.core.security import decode_access_token
 from app.core.url_safety import Resolver, system_resolver
@@ -149,6 +149,14 @@ async def rate_limit_rescore(
 async def rate_limit_cv(request: Request, user: CurrentUserDep, store: AttemptStoreDep) -> None:
     """Limit CV uploads per user: each PDF is read in a separate process."""
     await enforce(request.app.state.cv_rate_limiter, store, f"cv:{user.id}")
+
+
+def require_registration_open(settings: SettingsDep) -> None:
+    """Refuse sign-up when it is closed. As a dependency it runs before the body is validated and
+    before the database is touched, so the answer is the same whatever was sent: it cannot show
+    whether an email is registered."""
+    if not settings.registration_open:
+        raise RegistrationClosedError("Registration is closed.")
 
 
 async def rate_limit_auth(request: Request, settings: SettingsDep, store: AttemptStoreDep) -> None:

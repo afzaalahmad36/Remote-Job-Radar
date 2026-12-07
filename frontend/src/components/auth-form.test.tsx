@@ -68,4 +68,24 @@ describe("AuthForm", () => {
 
     expect(container.querySelector("form")?.getAttribute("method")).toBe("post");
   });
+
+  it("offers the sign-up link on the sign-in page, and can leave it out", () => {
+    const { rerender } = render(<AuthForm mode="login" />);
+    expect(screen.getByRole("link", { name: "Create an account" })).toBeTruthy();
+
+    rerender(<AuthForm mode="login" canRegister={false} />);
+
+    expect(screen.queryByRole("link", { name: "Create an account" })).toBeNull();
+  });
+
+  it("says the sign-up is closed when the server answers so", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ code: "registration_closed" }), { status: 403 }),
+    );
+    render(<AuthForm mode="register" />);
+
+    fillAndSubmit("Create account");
+
+    expect((await screen.findByRole("alert")).textContent).toContain("Sign-up is closed");
+  });
 });

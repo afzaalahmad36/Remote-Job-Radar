@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     secret_key: SecretStr
     # Comma-separated list, e.g. "http://localhost:3000,https://app.example.com".
     cors_origins: str = ""
+    # Whether POST /auth/register creates accounts. Unset means open everywhere except production,
+    # where a value must be chosen on purpose (a public site should not open sign-up by default).
+    registration_enabled: bool | None = None
 
     access_token_expire_minutes: int = Field(default=30, gt=0)
     refresh_token_expire_days: int = Field(default=7, gt=0)
@@ -139,6 +142,12 @@ class Settings(BaseSettings):
             raise ValueError("PROXY_SHARED_SECRET must be at least 32 characters, without spaces")
         return value
 
+    @field_validator("registration_enabled", mode="before")
+    @classmethod
+    def _blank_registration_means_unset(cls, value: object) -> object:
+        """A bare `REGISTRATION_ENABLED=` (as in `.env.example`) is "not chosen", not an error."""
+        return None if isinstance(value, str) and not value.strip() else value
+
     @field_validator("embedding_provider", mode="before")
     @classmethod
     def _blank_provider_means_none(cls, value: object) -> object:
@@ -221,6 +230,12 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _require_a_registration_choice_in_production(self) -> Self:
+        if self.env == "production" and self.registration_enabled is None:
+            raise ValueError("REGISTRATION_ENABLED must be set to true or false in production")
+        return self
+
+    @model_validator(mode="after")
     def _reject_weak_secret_key_in_production(self) -> Self:
         """A model validator runs after all fields are parsed, so it can compare several."""
         if self.env == "production":
@@ -233,6 +248,11 @@ class Settings(BaseSettings):
                     "in production"
                 )
         return self
+
+    @property
+    def registration_open(self) -> bool:
+        """Open unless switched off (unset is open; production refuses to start unset)."""
+        return self.registration_enabled is not False
 
     @property
     def cors_origins_list(self) -> list[str]:

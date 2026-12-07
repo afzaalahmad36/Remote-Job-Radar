@@ -1,6 +1,12 @@
 from fastapi import APIRouter, Depends, Response, status
 
-from app.api_deps import SessionDep, SettingsDep, SignInLimitDep, rate_limit_auth
+from app.api_deps import (
+    SessionDep,
+    SettingsDep,
+    SignInLimitDep,
+    rate_limit_auth,
+    require_registration_open,
+)
 from app.schemas.auth import LoginCreate, RefreshCreate, TokenOut, UserCreate, UserRead
 from app.services import auth_service
 from app.services.auth_service import TokenPair
@@ -16,7 +22,11 @@ def _token_out(pair: TokenPair) -> TokenOut:
     )
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_registration_open)],
+)
 async def register(body: UserCreate, session: SessionDep) -> UserRead:
     user = await auth_service.register_user(session, body.email, body.password)
     return UserRead.model_validate(user)

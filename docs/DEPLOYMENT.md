@@ -71,6 +71,13 @@ requirement (this file grows with the project). Items that are already automatic
       Restarting the API does not fix either. It needs no login and each call costs one query and
       one PING, so limit it at the proxy if it is public.
 
+### API docs
+
+- [ ] With `ENV=production` the API does not serve `/docs`, `/redoc` or `/openapi.json` (404), and
+      the web app has no such page, so a visitor cannot list every route. Read the schema from
+      `frontend/openapi.json` in the repository, or run the API with `ENV=development` on your
+      own machine.
+
 ### Logs
 
 - [ ] One JSON object per line on stdout. Every API response has an `X-Request-ID` header, and the
@@ -90,6 +97,20 @@ requirement (this file grows with the project). Items that are already automatic
       does not start in production.
 - [ ] `CORS_ORIGINS` is empty (the dashboard needs none) or lists exact `https://` origins. In
       production the app refuses `*` and anything not https.
+- [ ] `REGISTRATION_ENABLED` is `true` or `false` (production refuses to start without a choice).
+      `false` closes sign-up: `POST /api/v1/auth/register` answers 403 `registration_closed`, the
+      same for every request, so it cannot be used to find out which emails have accounts. The
+      web app needs the same value (docker-compose passes it to both; with another setup, set it
+      on the web server too, or its sign-up page stays visible although the API refuses). Accounts
+      are then made by the owner with `scripts/create_user.py` (next item).
+- [ ] **Accounts by hand:** `python -m scripts.create_user someone@example.com` creates the account
+      with a random password, printed once (only its hash is stored). `--delete` removes the account
+      and everything it owns after you type the email back (`--yes` skips the question). With
+      `ENV=production` the script refuses to run unless you pass `--allow-production`, which also
+      lets it write to a database that is not on this machine: run it inside the server's own
+      container, next to the database. It still refuses any database not named `jobradar`. The
+      password appears on that terminal once: do not run it somewhere that records the screen or
+      the shell output, and send it to the person by a channel you trust.
 - [ ] `.env` is never committed. `LLM_EXTRACTION_ENABLED` stays `false` until you mean to ask a
       provider (a deliberate edit).
 
@@ -124,6 +145,10 @@ requirement (this file grows with the project). Items that are already automatic
       `ratelimit:login-account:*` keys in Redis (that lifts it for every account).
 - [ ] The 2-PDF slot limit lives in the API process: with N processes, up to 2N PDFs are read at once.
 - [ ] PDF reading memory cap (`CV_PDF_MEMORY_LIMIT_MB`) is enforced on Linux only.
+
+## Showing the dashboard over a tunnel (not hosting)
+
+For a short demo from your own machine, `docker-compose.demo.yml` and [DEMO_TUNNEL.md](DEMO_TUNNEL.md) run a second copy of the stack as `ENV=production` with sign-up closed and no model, and publish only the dashboard. It is not a deployment: it ends when you close the tunnel and delete the stack.
 
 ## 5. Web app (`frontend/`)
 

@@ -357,3 +357,68 @@ async def test_rate_limited_response_has_retry_after_and_error_shape(
     assert response.status_code == 429
     assert response.json()["code"] == "rate_limited"
     assert 1 <= int(response.headers["retry-after"]) <= 60
+
+
+# Registration switched off (REGISTRATION_ENABLED=false): one fixed answer, whatever is sent.
+CLOSED = {"detail": "Registration is closed.", "code": "registration_closed"}
+
+
+@pytest.fixture
+def registration_closed(app: FastAPI, settings: Settings) -> None:
+    closed = settings.model_copy(update={"registration_enabled": False})
+    app.dependency_overrides[get_settings] = lambda: closed
+
+
+async def test_registration_is_open_by_default(db_client: AsyncClient) -> None:
+    assert (await register(db_client)).status_code == 201
+
+
+@pytest.mark.usefixtures("registration_closed")
+async def test_closed_registration_refuses_and_creates_nothing(
+    db_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    response = await register(db_client)
+
+    assert response.status_code == 403
+    assert response.json() == CLOSED
+    assert await db_session.scalar(select(User.id)) is None
+
+
+@pytest.mark.usefixtures("registration_closed")
+async def test_closed_registration_does_not_reveal_whether_an_email_exists(
+    db_client: AsyncClient, db_session: AsyncSession, app: FastAPI, settings: Settings
+) -> None:
+    app.dependency_overrides[get_settings] = lambda: settings  # open, to make a real account
+    assert (await register(db_client, email="taken@example.com")).status_code == 201
+    app.dependency_overrides[get_settings] = lambda: settings.model_copy(
+        update={"registration_enabled": False}
+    )
+
+    taken = await register(db_client, email="taken@example.com")
+    free = await register(db_client, email="free@example.com")
+
+    assert (taken.status_code, taken.json()) == (free.status_code, free.json()) == (403, CLOSED)
+    assert taken.headers.get("content-type") == free.headers.get("content-type")
+
+
+@pytest.mark.usefixtures("registration_closed")
+async def test_closed_registration_answers_before_the_body_is_checked(
+    db_client: AsyncClient,
+) -> None:
+    for body in ({}, {"email": "not-an-email", "password": "x"}):
+        response = await db_client.post("/api/v1/auth/register", json=body)
+
+        assert (response.status_code, response.json()) == (403, CLOSED)
+
+
+@pytest.mark.usefixtures("registration_closed")
+async def test_closed_registration_leaves_sign_in_alone(
+    db_client: AsyncClient, app: FastAPI, settings: Settings
+) -> None:
+    app.dependency_overrides[get_settings] = lambda: settings
+    await register(db_client)
+    app.dependency_overrides[get_settings] = lambda: settings.model_copy(
+        update={"registration_enabled": False}
+    )
+
+    assert (await login(db_client)).status_code == 200

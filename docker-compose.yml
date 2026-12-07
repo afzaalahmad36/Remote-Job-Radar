@@ -195,6 +195,8 @@ services:
       # secret from .env.
       TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-0}
       PROXY_SHARED_SECRET: ${PROXY_SHARED_SECRET:-}
+      # The same value as the api's (blank: open). `false` hides the sign-up pages.
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-}
     ports:
       - "127.0.0.1:3000:3000" # reachable from this machine only, not from the network
     depends_on:

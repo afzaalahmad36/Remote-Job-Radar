@@ -28,6 +28,18 @@ export function usesSecureCookies(): boolean {
 }
 
 /**
+ * Whether new accounts may be created. Unset or blank is open (local use); `false` closes it.
+ * The API makes the real decision (it answers 403 `registration_closed`): this only lets the pages
+ * stop offering a form that cannot work. docker-compose passes the same value to both.
+ */
+export function registrationOpen(): boolean {
+  const value = (process.env.REGISTRATION_ENABLED ?? "").trim();
+  if (value === "" || value === "true") return true;
+  if (value === "false") return false;
+  throw new Error("REGISTRATION_ENABLED must be true or false");
+}
+
+/**
  * Set when proxies stand in front of the web server: how many of them add to `X-Forwarded-For`,
  * and the secret the API shares with us, so that it believes the visitor's address we pass on.
  * Null by default. Only set the count when every request has to come through those proxies:

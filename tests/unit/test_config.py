@@ -19,6 +19,7 @@ def test_settings_are_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@db:5432/jobradar")
     monkeypatch.setenv("REDIS_URL", "redis://redis:6379/0")
     monkeypatch.setenv("SECRET_KEY", "s3cret-" * 6)  # 42 chars: long enough for production
+    monkeypatch.setenv("REGISTRATION_ENABLED", "false")
 
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
 
@@ -50,7 +51,7 @@ def test_missing_required_setting_fails_fast(monkeypatch: pytest.MonkeyPatch) ->
 @pytest.mark.parametrize("key", ["change-me", "Change-Me", "too-short-for-production", "x" * 31])
 def test_production_rejects_placeholder_and_short_secret_keys(key: str) -> None:
     with pytest.raises(ValidationError, match="SECRET_KEY"):
-        make_settings(env="production", secret_key=key)
+        make_production(secret_key=key)
 
 
 def test_validation_errors_do_not_print_secrets_or_the_database_password() -> None:
@@ -67,13 +68,14 @@ def test_validation_errors_do_not_print_secrets_or_the_database_password() -> No
 
 
 def test_production_accepts_a_long_secret_key() -> None:
-    settings = make_settings(env="production", secret_key="x" * 32)
+    settings = make_production(secret_key="x" * 32)
 
     assert settings.env == "production"
 
 
 def make_production(**overrides: str) -> Settings:
-    return make_settings(env="production", secret_key="x" * 32, **overrides)
+    values = {"env": "production", "secret_key": "x" * 32, "registration_enabled": "false"}
+    return make_settings(**(values | overrides))
 
 
 @pytest.mark.parametrize(
@@ -141,6 +143,37 @@ def test_production_accepts_exact_https_origins_or_none(origins: str) -> None:
 @pytest.mark.parametrize("env", ["development", "test"])
 def test_other_environments_allow_a_short_secret_key(env: str) -> None:
     make_settings(env=env, secret_key="change-me")  # no error
+
+
+@pytest.mark.parametrize("env", ["development", "test"])
+def test_registration_is_open_by_default_outside_production(env: str) -> None:
+    settings = make_settings(env=env)
+
+    assert settings.registration_enabled is None
+    assert settings.registration_open is True
+
+
+@pytest.mark.parametrize(("value", "is_open"), [("true", True), ("false", False)])
+def test_registration_can_be_switched_either_way(value: str, is_open: bool) -> None:
+    assert make_settings(registration_enabled=value).registration_open is is_open
+    assert make_production(registration_enabled=value).registration_open is is_open
+
+
+def test_production_refuses_to_start_without_a_registration_choice() -> None:
+    with pytest.raises(ValidationError, match="REGISTRATION_ENABLED"):
+        make_settings(env="production", secret_key="x" * 32)  # no registration_enabled
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+def test_a_blank_registration_value_means_not_chosen(blank: str) -> None:
+    assert make_settings(registration_enabled=blank).registration_open is True
+    with pytest.raises(ValidationError, match="REGISTRATION_ENABLED"):
+        make_production(registration_enabled=blank)
+
+
+def test_a_value_that_is_not_true_or_false_is_refused() -> None:
+    with pytest.raises(ValidationError, match="registration_enabled"):
+        make_settings(registration_enabled="maybe")
 
 
 def test_token_and_rate_limit_defaults() -> None:

@@ -41,6 +41,13 @@ class AuthenticationError(DomainError):
         super().__init__(detail, headers={"WWW-Authenticate": "Bearer"})
 
 
+class RegistrationClosedError(DomainError):
+    """Sign-up is switched off (REGISTRATION_ENABLED=false). The same answer for every request."""
+
+    status_code = 403
+    code = "registration_closed"
+
+
 class NotFoundError(DomainError):
     """Also used for rows that exist but belong to someone else: 404, never 403, so the API
     does not reveal which ids exist."""
