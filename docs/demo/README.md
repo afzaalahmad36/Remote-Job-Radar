@@ -41,6 +41,43 @@ npx playwright test screenshots
 
 Go through the review checklist below for each picture before committing it.
 
+## Demo GIF
+
+`demo.gif` (about 2 MB, 19 seconds, 760 px wide) is the browser's own video of the dashboard, made
+by `frontend/e2e/record-demo.mjs`: sign in, the ranked matches, one score explained, the board.
+It records the page alone (no address bar, tabs or other windows). The CV page is not opened, for
+the same reason as above. The file name must not contain "cv" (`scripts/check_no_cv_files.py`).
+
+To make it again, use a **throwaway** stack (never your own database), with nothing added to the
+project's dependencies:
+
+1. Start the stack in its own Compose project and ports, with the web app's `APP_ORIGIN` set to
+   its address (for example `http://127.0.0.1:3123`) and the API published on another free port.
+   Seed it: `uv run python -m scripts.seed_demo --reset --demo-password` (the database port must be
+   published for this; it is the one step that needs it).
+2. In `frontend/` (the browser is the one Playwright already installed):
+
+   ```powershell
+   $env:DEMO_WEB_URL = "http://127.0.0.1:3123"
+   $env:DEMO_API_URL = "http://127.0.0.1:8791"
+   $env:DEMO_VIDEO_DIR = "$env:TEMP\demo-video"
+   node e2e/record-demo.mjs
+   ```
+
+3. Turn the `.webm` into a GIF with a throwaway ffmpeg that is not added to the project:
+   `uv run --no-project --with imageio-ffmpeg python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"`
+   prints its path. Then make a palette and use it, 6 frames a second, 760 px wide, 64 colours:
+
+   ```
+   ffmpeg -i video.webm -vf "fps=6,scale=760:-1:flags=lanczos,palettegen=max_colors=64:stats_mode=diff" pal.png
+   ffmpeg -i video.webm -i pal.png -lavfi "fps=6,scale=760:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" demo.gif
+   ```
+
+4. Pull single frames out of the GIF (`ffmpeg -ss 5 -i demo.gif -frames:v 1 frame.png`, several
+   times through the clip) and go through the review checklist below on **every** one. A test keeps
+   the file small and the README's alt text in place; it cannot see what is in the pictures.
+5. Remove the stack with `docker compose -p <project> down -v` (always with `-p`).
+
 ## Shot list (API and terminal)
 
 Take these with the stack running (`docker compose up`), the demo seeded
@@ -95,7 +132,8 @@ For each PNG, open it at full size and tick every line. For each `.txt`, search 
       desktop wallpaper in the shot.
 - [ ] **Text transcripts**: search for `\Users\`, `eyJ`, `AIza`, `@gmail`, `password` and the machine
       name; each must be absent or be the word in a command that shows no value.
-- [ ] **Size and format**: PNG, under about 500 KB each; no EXIF-bearing photo.
+- [ ] **Size and format**: PNG, under about 500 KB each; no EXIF-bearing photo. The GIF: under 3 MB, and every frame
+      checked, not only the first (extract frames through the whole clip).
 
 Mechanical help: a unit test (`tests/unit/test_demo_artifacts.py`) fails if a `.txt` transcript in
 this folder holds a token, a key, a Windows user path or a Gmail address. It only reads text; the
