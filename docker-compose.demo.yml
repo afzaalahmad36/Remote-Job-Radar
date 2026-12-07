@@ -1,0 +1,89 @@
+# A SECOND copy of the stack for showing the dashboard to someone over a tunnel (docs/DEMO_TUNNEL.md).
+# It is an overlay: always run it together with the base file, its own env file and its own
+# project name, so it can never touch the development stack, its volume or its images:
+#
+#   docker compose -p remote-job-radar-demo -f docker-compose.yml -f docker-compose.demo.yml \
+#       --env-file .env.demo up --build -d
+#
+# Differences from development: ENV=production (the app refuses weak settings), no language model,
+# sign-up closed, its own database password and images, nothing published but the dashboard, and a
+# `tools` service (off unless asked for) that loads the invented demo data.
+# `!override` and `!reset` are Compose tags: they replace what the base file says instead of
+# adding to it (Compose 2.24 or newer).
+name: remote-job-radar-demo
+
+# Settings every app service gets, whatever the env file says. The env file holds the secrets; these
+# are the ones that must not be weakened by a typo in it.
+x-demo-env: &demo-env
+  ENV: production
+  DATABASE_URL: postgresql+asyncpg://postgres:${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD in .env.demo}@db:5432/jobradar
+  LLM_PROVIDER: none
+  LLM_EXTRACTION_ENABLED: "false"
+  GEMINI_API_KEY: ""
+  REGISTRATION_ENABLED: "false"
+
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD in .env.demo}
+
+  api:
+    image: remote-job-radar-demo:dev
+    env_file: !override [.env.demo]
+    environment: *demo-env
+    ports: !reset [] # not published: only the web server calls it, over the Compose network
+
+  worker:
+    image: remote-job-radar-demo:dev
+    env_file: !override [.env.demo]
+    environment: *demo-env
+
+  beat:
+    image: remote-job-radar-demo:dev
+    env_file: !override [.env.demo]
+    environment: *demo-env
+
+  worker-embed:
+    image: remote-job-radar-demo:dev
+    env_file: !override [.env.demo]
+    environment: *demo-env
+
+  # The only thing published, on this machine only. The tunnel program connects to this port.
+  # 3200, not 3000, so it does not clash with a development server.
+  web:
+    image: remote-job-radar-web-demo:dev
+    environment:
+      # The address visitors type. Set DEMO_APP_ORIGIN to the tunnel's https address each time you
+      # open a tunnel; the local default (this machine, the published port) only lets you try the stack here.
+      APP_ORIGIN: ${DEMO_APP_ORIGIN:-http://127.0.0.1:${DEMO_WEB_PORT:-3200}}
+      # One proxy (the tunnel) stands in front, and tells the API each visitor's address.
+      TRUSTED_PROXY_COUNT: "1"
+      PROXY_SHARED_SECRET: ${PROXY_SHARED_SECRET:?set PROXY_SHARED_SECRET in .env.demo}
+      REGISTRATION_ENABLED: "false"
+    ports: !override
+      - "127.0.0.1:${DEMO_WEB_PORT:-3200}:3000"
+
+  # Not started by `up`. Runs a script from scripts/ against this stack's database, to load the
+  # invented demo data or to make a reviewer's account:
+  #   docker compose ... run --rm tools                                  (seed_demo)
+  #   docker compose ... run --rm tools python -m scripts.create_user someone@example.com
+  # It shares the database container's network, because the scripts only write to a database on
+  # "this machine" named jobradar. The image has no scripts/ or tests/, so both are mounted
+  # read-only. ENV=development is what those scripts need (they refuse production); the database
+  # is this throwaway one. NEVER pass --demo-password here: that password is public.
+  tools:
+    image: remote-job-radar-demo:dev
+    profiles: [tools]
+    network_mode: "service:db"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENV: development
+      DATABASE_URL: postgresql+asyncpg://postgres:${DEMO_DB_PASSWORD:?set DEMO_DB_PASSWORD in .env.demo}@localhost:5432/jobradar
+      REDIS_URL: redis://127.0.0.1:1/0 # never used: the scripts do not touch Redis
+      SECRET_KEY: tools-only-never-used-by-the-running-stack
+    volumes:
+      - ./scripts:/app/scripts:ro
+      - ./tests/fixtures:/app/tests/fixtures:ro
+    command: ["python", "-m", "scripts.seed_demo"]

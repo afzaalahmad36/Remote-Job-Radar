@@ -146,6 +146,10 @@ requirement (this file grows with the project). Items that are already automatic
 - [ ] The 2-PDF slot limit lives in the API process: with N processes, up to 2N PDFs are read at once.
 - [ ] PDF reading memory cap (`CV_PDF_MEMORY_LIMIT_MB`) is enforced on Linux only.
 
+## Showing the dashboard over a tunnel (not hosting)
+
+For a short demo from your own machine, `docker-compose.demo.yml` and [DEMO_TUNNEL.md](DEMO_TUNNEL.md) run a second copy of the stack as `ENV=production` with sign-up closed and no model, and publish only the dashboard. It is not a deployment: it ends when you close the tunnel and delete the stack.
+
 ## 5. Web app (`frontend/`)
 
 - [ ] `APP_ORIGIN` is the one public `https://` address (Compose sets the local one). It decides
