@@ -1,0 +1,261 @@
+# The stack for ONE Linux server on the internet (docs/DEPLOYMENT.md, "Production server").
+# NOT DEPLOYED: this file was only run on a development machine, with Caddy's own test certificate
+# instead of a real one. It is a standalone file, not an overlay, so no development default
+# (the `postgres` password, a published port) can leak into it.
+#
+# Always give the env file as well, because Compose reads variables for THIS file from it:
+#
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up --build -d
+#
+# `.env.prod` is yours and git ignores it; `.env.prod.example` lists what it needs. A variable
+# written `${NAME:?...}` has no default on purpose: Compose refuses to start without it.
+name: remote-job-radar-prod
+
+# What api, worker, beat and worker-embed have in common: one image, one environment.
+x-app: &app
+  build:
+    context: .
+    args:
+      # The weights of the embedding model go into the image (it never downloads at run time).
+      # Do not set this to 0 for a deployment: the image could then not embed.
+      EMBEDDING_MODEL_DOWNLOAD: "1"
+  image: remote-job-radar:prod
+  env_file: .env.prod
+  restart: unless-stopped
+  logging: &logging
+    driver: json-file
+    options: # a container's log is a file on the server's disk: keep 30 MB at most
+      max-size: "10m"
+      max-file: "3"
+  environment: &app-env
+    # `environment` wins over `env_file`: these cannot be weakened by the env file.
+    ENV: production
+    DATABASE_URL: postgresql+asyncpg://postgres:${DB_PASSWORD:?set DB_PASSWORD in .env.prod}@db:5432/jobradar
+    # The Redis password travels in this one URL: Celery, the locks, the cooldown and the rate
+    # limiter all read it from here. Letters and digits only (it is part of an address).
+    REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.prod}@redis:6379/0
+    LLM_PROVIDER: none # the model stays off until you decide, in this file, to turn it on
+    LLM_EXTRACTION_ENABLED: "false"
+    GEMINI_API_KEY: ""
+    REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:?set REGISTRATION_ENABLED to true or false in .env.prod}
+    # Up to 2 PDFs are read at once, each in its own process capped at this much address space.
+    # Measured: a 10-page, 28,000-character PDF needs 35 MiB and reads fine under a 64 MB cap, so
+    # 128 leaves room, and a hostile PDF can use 2 x 128 MB at most instead of 2 x 512 MB (the
+    # default), which would not fit the api container's limit below.
+    CV_PDF_MEMORY_LIMIT_MB: "128"
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    logging: *logging
+    networks: [default, embed]
+    mem_limit: 512m # measured peak 159 MiB with a small database; it grows with the data
+    environment:
+      POSTGRES_USER: postgres
+      # Applied only when the data folder is created. Changing it later needs ALTER USER too.
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env.prod}
+      POSTGRES_DB: jobradar
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d jobradar"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # No `ports:`: only the app containers reach the database, over the Compose network.
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logging
+    networks: [default, embed]
+    mem_limit: 128m # measured peak 42 MiB; maxmemory below is 64 MB
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.prod}
+    # The password goes in through the environment, not on the command line, so it is not in the
+    # process list. `noeviction`: a full Redis refuses new keys instead of silently dropping a
+    # lock or a rate-limit counter.
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --maxmemory 64mb --maxmemory-policy noeviction --save ""
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # The only service that runs migrations (the image's default command). The others wait for it.
+  api:
+    <<: *app
+    mem_limit: 640m # measured peak 241 MiB, plus 2 PDF readers of 128 MB at most
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  worker:
+    <<: *app
+    mem_limit: 512m # measured peak 234 MiB
+    command:
+      - celery
+      - -A
+      - app.tasks.celery_app
+      - worker
+      - --loglevel=info
+      - --concurrency=${CELERY_WORKER_CONCURRENCY:-2}
+      - --hostname=worker@%h
+      - --queues=celery
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    stop_grace_period: 100s
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - celery -A app.tasks.celery_app inspect ping --destination worker@$$HOSTNAME --timeout 10 >/dev/null || exit 1
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 30s
+
+  # EXACTLY ONE scheduler. Never `--scale beat=2`: every scheduled task would run twice.
+  beat:
+    <<: *app
+    mem_limit: 256m # measured peak 85 MiB
+    command:
+      - celery
+      - -A
+      - app.tasks.celery_app
+      - beat
+      - --loglevel=info
+      - --schedule=/tmp/celerybeat-schedule
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+
+  # The only process that loads the embedding model, and the only one that handles CV text for
+  # it. On the `embed` network, which has no route to the internet.
+  worker-embed:
+    <<: *app
+    mem_limit: 640m # measured peak 461 MiB (it is restarted at about 371 MiB of its own)
+    networks: [embed]
+    command:
+      - celery
+      - -A
+      - app.tasks.celery_app
+      - worker
+      - --loglevel=info
+      - --concurrency=1
+      - --queues=embed
+      - --hostname=embed@%h
+      - --max-memory-per-child=380000 # KiB
+    environment:
+      <<: *app-env
+      HF_HUB_OFFLINE: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    stop_grace_period: 100s
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - celery -A app.tasks.celery_app inspect ping --destination embed@$$HOSTNAME --timeout 10 >/dev/null || exit 1
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 30s
+
+  # The dashboard. Caddy is the only thing that talks to it from outside.
+  web:
+    build:
+      context: ./frontend
+    image: remote-job-radar-web:prod
+    restart: unless-stopped
+    logging: *logging
+    networks: [default, edge]
+    mem_limit: 512m # measured peak 314 MiB under 6 parallel page loads and 3 uploads
+    # No `env_file`: .env.prod holds SECRET_KEY and the database password, which web never needs.
+    environment:
+      # The one address the site is opened at. Leave APP_ORIGIN unset: it is built from
+      # SITE_ADDRESS. (Setting it is only for trying the stack on a port other than 443.)
+      APP_ORIGIN: ${APP_ORIGIN:-https://${SITE_ADDRESS:?set SITE_ADDRESS in .env.prod}}
+      API_INTERNAL_URL: http://api:8000
+      # One proxy (Caddy) stands in front. It overwrites X-Forwarded-For with the address it was
+      # called from, and the web server tells the API that address together with the secret.
+      TRUSTED_PROXY_COUNT: "1"
+      PROXY_SHARED_SECRET: ${PROXY_SHARED_SECRET:?set PROXY_SHARED_SECRET in .env.prod}
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:?set REGISTRATION_ENABLED to true or false in .env.prod}
+      # Starts at 5 minutes. Raise it (31536000 is a year) only once https has been confirmed.
+      HSTS_MAX_AGE_SECONDS: ${HSTS_MAX_AGE_SECONDS:-300}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # The only service with published ports: 80 and 443, TCP. It gets and renews the https
+  # certificate by itself (Let's Encrypt), which needs the DNS name in SITE_ADDRESS to point at
+  # this server and both ports to be open to the internet.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *logging
+    networks: [edge]
+    mem_limit: 128m # not measured (Caddy could not be started in the trial, see the doc)
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env.prod}
+    volumes:
+      - ./deploy/caddy:/etc/caddy:ro # the folder, not the file: a single-file mount can hang on Docker Desktop
+      - caddy_data:/data # the certificates: lose this and Let's Encrypt's limits can lock you out
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+
+networks:
+  # Caddy and the web server only. The API, database and Redis are not on it.
+  edge:
+  # No gateway to the outside: containers attached only to this one cannot reach the internet.
+  embed:
+    internal: true
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

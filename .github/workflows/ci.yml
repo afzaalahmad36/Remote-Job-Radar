@@ -81,6 +81,13 @@ jobs:
       - name: Build image
         run: docker build --tag remote-job-radar:ci .
 
+      # Renders only (no build, no start): a typo in docker-compose.prod.yml, or a variable it
+      # needs that .env.prod.example does not list, fails the PR.
+      - name: Production Compose file renders
+        run: |
+          cp .env.prod.example .env.prod
+          docker compose -f docker-compose.prod.yml --env-file .env.prod config --quiet
+
   # The web app on its own: no backend, no database, no secrets.
   web:
     runs-on: ubuntu-latest

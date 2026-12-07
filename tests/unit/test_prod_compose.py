@@ -1,0 +1,219 @@
+"""Guards for docker-compose.prod.yml, deploy/caddy/Caddyfile and .env.prod.example.
+
+This is the stack that faces the internet, so what it must NOT do matters most: publish a port
+besides 80 and 443, fall back to a development password, or let a visitor choose their address."""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from pydantic import ValidationError
+
+from app.core.config import Settings
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+APP_SERVICES = ("api", "worker", "beat", "worker-embed")
+
+
+@pytest.fixture(scope="module")
+def compose() -> dict[str, Any]:
+    loaded: dict[str, Any] = yaml.safe_load(
+        (ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8")
+    )
+    return loaded
+
+
+@pytest.fixture(scope="module")
+def services(compose: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    result: dict[str, dict[str, Any]] = compose["services"]
+    return result
+
+
+@pytest.fixture(scope="module")
+def caddyfile() -> str:
+    return (ROOT / "deploy" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
+
+
+def test_it_is_its_own_project_with_exactly_these_services(
+    compose: dict[str, Any], services: dict[str, Any]
+) -> None:
+    assert compose["name"] == "remote-job-radar-prod"
+    assert set(services) == {"db", "redis", "api", "worker", "worker-embed", "beat", "web", "caddy"}
+    assert all("container_name" not in service for service in services.values())
+
+
+def test_only_caddy_publishes_ports_and_only_80_and_443(services: dict[str, Any]) -> None:
+    published = {name: service["ports"] for name, service in services.items() if "ports" in service}
+
+    assert published == {"caddy": ["80:80", "443:443"]}  # TCP only: no HTTP/3, nothing else
+
+
+def test_caddy_and_web_share_a_network_that_nothing_else_is_on(
+    compose: dict[str, Any], services: dict[str, Any]
+) -> None:
+    on_edge = {name for name, s in services.items() if "edge" in s.get("networks", [])}
+
+    assert on_edge == {"caddy", "web"}
+    assert services["caddy"]["networks"] == ["edge"]  # not on the network with the database
+    assert "edge" in compose["networks"]
+
+
+def test_the_embedding_worker_has_no_route_to_the_internet(
+    compose: dict[str, Any], services: dict[str, Any]
+) -> None:
+    assert compose["networks"]["embed"] == {"internal": True}
+    assert services["worker-embed"]["networks"] == ["embed"]
+    assert services["worker-embed"]["environment"]["HF_HUB_OFFLINE"] == "1"
+
+
+@pytest.mark.parametrize("name", APP_SERVICES)
+def test_app_services_are_pinned_to_production_without_a_model(
+    services: dict[str, Any], name: str
+) -> None:
+    env = services[name]["environment"]
+
+    assert env["ENV"] == "production"
+    assert env["LLM_PROVIDER"] == "none" and env["LLM_EXTRACTION_ENABLED"] == "false"
+    assert env["GEMINI_API_KEY"] == ""
+    assert env["REGISTRATION_ENABLED"].startswith("${REGISTRATION_ENABLED:?")  # a choice
+    # at most two PDF readers, each capped, so the api container's limit holds in the worst case
+    assert env["CV_PDF_MEMORY_LIMIT_MB"] == "128"
+
+
+def test_no_secret_has_a_default(compose: dict[str, Any]) -> None:
+    """`${NAME:-x}` would let a forgotten setting fall back to a value that is in the repository."""
+    text = (ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8")
+    secrets = ("DB_PASSWORD", "REDIS_PASSWORD", "PROXY_SHARED_SECRET", "SITE_ADDRESS")
+
+    for name in secrets:
+        assert f"${{{name}:?" in text  # required
+        assert f"${{{name}:-" not in text  # and never defaulted
+    assert "postgres:postgres" not in text and ":change-me" not in text
+
+
+def test_the_redis_password_is_required_and_reaches_every_app_service_in_one_url(
+    services: dict[str, Any],
+) -> None:
+    for name in APP_SERVICES:
+        url = services[name]["environment"]["REDIS_URL"]
+        assert url == "redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.prod}@redis:6379/0"
+    redis = services["redis"]
+    command = " ".join(redis["command"])
+
+    assert "--requirepass" in command and '"$$REDIS_PASSWORD"' in command  # from the environment,
+    assert "--maxmemory-policy noeviction" in command  # not in the process list; no silent drops
+    assert "REDISCLI_AUTH" in redis["healthcheck"]["test"][1]  # the health check authenticates
+    assert "ports" not in redis
+
+
+def test_the_database_is_not_published_and_its_password_is_required(
+    services: dict[str, Any],
+) -> None:
+    assert "ports" not in services["db"]
+    assert services["db"]["environment"]["POSTGRES_PASSWORD"].startswith("${DB_PASSWORD:?")
+    for name in APP_SERVICES:
+        assert services[name]["environment"]["DATABASE_URL"].count("${DB_PASSWORD:?") == 1
+
+
+def test_the_web_server_trusts_exactly_one_proxy_and_gets_no_env_file(
+    services: dict[str, Any],
+) -> None:
+    web = services["web"]
+    env = web["environment"]
+
+    assert "env_file" not in web  # .env.prod holds SECRET_KEY and the database password
+    assert env["TRUSTED_PROXY_COUNT"] == "1"  # Caddy, and nothing in front of it
+    assert env["PROXY_SHARED_SECRET"].startswith("${PROXY_SHARED_SECRET:?")
+    assert (
+        env["APP_ORIGIN"] == "${APP_ORIGIN:-https://${SITE_ADDRESS:?set SITE_ADDRESS in .env.prod}}"
+    )
+    assert env["HSTS_MAX_AGE_SECONDS"] == "${HSTS_MAX_AGE_SECONDS:-300}"  # short until confirmed
+    assert env["API_INTERNAL_URL"] == "http://api:8000"
+    assert "ports" not in web
+
+
+def test_every_service_restarts_and_keeps_a_small_log_and_has_a_memory_limit(
+    services: dict[str, Any],
+) -> None:
+    for name, service in services.items():
+        assert service["restart"] == "unless-stopped", name
+        assert service["logging"]["options"] == {"max-size": "10m", "max-file": "3"}, name
+        assert str(service["mem_limit"]).endswith("m"), name
+
+
+def test_the_certificates_survive_a_restart(
+    compose: dict[str, Any], services: dict[str, Any]
+) -> None:
+    assert "caddy_data:/data" in services["caddy"]["volumes"]
+    assert {"pgdata", "caddy_data", "caddy_config"} <= set(compose["volumes"])
+
+
+def test_one_beat_and_the_images_are_built_for_the_model(services: dict[str, Any]) -> None:
+    beats = [n for n, s in services.items() if "beat" in " ".join(s.get("command", []))]
+
+    assert beats == ["beat"]
+    assert services["api"]["build"]["args"]["EMBEDDING_MODEL_DOWNLOAD"] == "1"
+    assert "command" not in services["api"]  # the image's own command migrates, then serves
+
+
+def test_caddy_overwrites_the_forwarded_address_and_strips_the_internal_headers(
+    caddyfile: str,
+) -> None:
+    lines = [line.strip() for line in caddyfile.splitlines()]
+
+    assert "header_up X-Forwarded-For {remote_host}" in lines  # replaces, never appends
+    assert "header_up -X-Client-IP" in lines
+    assert "header_up -X-Proxy-Secret" in lines
+    assert "reverse_proxy web:3000 {" in lines
+    assert not [line for line in lines if line.startswith("header_up +")]  # nothing is appended
+
+
+def test_the_caddyfile_takes_the_name_from_the_environment_and_keeps_no_access_log(
+    caddyfile: str,
+) -> None:
+    lines = [line.strip() for line in caddyfile.splitlines() if not line.strip().startswith("#")]
+
+    assert "{$SITE_ADDRESS} {" in lines
+    assert "admin off" in lines
+    assert not [line for line in lines if line.startswith("log")]  # no address or URL on disk
+    assert "max_size 3MB" in lines
+    assert not [line for line in lines if line.startswith("http://") or "auto_https off" in line]
+
+
+def test_the_example_env_file_holds_placeholders_only_and_production_refuses_it() -> None:
+    path = ROOT / ".env.prod.example"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    values = dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
+
+    assert [k for k, v in values.items() if v == "REPLACE_ME"] == [
+        "SITE_ADDRESS",
+        "SECRET_KEY",
+        "DB_PASSWORD",
+        "REDIS_PASSWORD",
+        "PROXY_SHARED_SECRET",
+        "REGISTRATION_ENABLED",
+    ]
+    assert values["HSTS_MAX_AGE_SECONDS"] == "300"
+    assert "GEMINI_API_KEY" not in values and "LLM_PROVIDER" not in values  # pinned in the file
+    with pytest.raises(ValidationError):  # the placeholders are refused, so they cannot be used
+        Settings(  # type: ignore[call-arg]
+            _env_file=path,
+            env="production",
+            database_url="postgresql+asyncpg://postgres:a-long-random-one@db:5432/jobradar",
+            redis_url="redis://:a-long-random-one@redis:6379/0",
+        )
+
+
+def test_git_keeps_the_example_and_ignores_the_real_env_file() -> None:
+    ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+    assert ".env.*" in ignore and ignore.index("!.env.prod.example") > ignore.index(".env.*")
+
+
+def test_ci_renders_the_production_file_with_the_example_settings() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+
+    assert (
+        "docker compose -f docker-compose.prod.yml --env-file .env.prod config --quiet" in workflow
+    )

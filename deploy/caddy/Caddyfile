@@ -1,0 +1,31 @@
+# The reverse proxy in front of the web app (docker-compose.prod.yml). The one setting, the DNS
+# name, comes from SITE_ADDRESS in the environment. For a name Caddy can reach from the internet it
+# gets a Let's Encrypt certificate by itself, redirects http to https, and renews in time.
+# For `localhost` it uses its own test certificate instead: that is how this file was tried.
+{
+	# The admin API would listen inside the container: nothing needs it.
+	admin off
+}
+
+{$SITE_ADDRESS} {
+	# CV uploads are limited to 2 MB by the API; this is the outer wall.
+	request_body {
+		max_size 3MB
+	}
+
+	encode zstd gzip
+
+	reverse_proxy web:3000 {
+		# The address the rate limits are counted per. OVERWRITE whatever the visitor sent: with
+		# `header_up Name value` Caddy replaces an existing header, it does not append to it.
+		header_up X-Forwarded-For {remote_host}
+		# These two are how the web server speaks to the API. A visitor must never supply them.
+		header_up -X-Client-IP
+		header_up -X-Proxy-Secret
+	}
+
+	header {
+		-Server
+	}
+	# No `log` block on purpose: an access log would keep every visitor's address and every URL.
+}

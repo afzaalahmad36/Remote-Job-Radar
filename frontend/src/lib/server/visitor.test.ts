@@ -42,6 +42,17 @@ describe("visitorOf", () => {
     expect(visitorOf(forwardedFor(chain))).toEqual({});
   });
 
+  it("ignores addresses and secrets a visitor wrote into their own headers", () => {
+    behind("1");
+    const headers = new Headers({
+      "x-forwarded-for": "198.51.100.9, 203.0.113.7", // the proxy appended the real address last
+      "x-client-ip": "192.0.2.66", // sent by the visitor: must never reach the API
+      "x-proxy-secret": "guess",
+    });
+
+    expect(visitorOf(headers)).toEqual(named("203.0.113.7"));
+  });
+
   it("sends nothing without the header", () => {
     behind("1");
 

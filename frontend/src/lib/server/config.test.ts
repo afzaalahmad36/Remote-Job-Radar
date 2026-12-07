@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 
-import { appOrigin, registrationOpen, usesSecureCookies } from "./config";
+import { appOrigin, hstsMaxAgeSeconds, registrationOpen, usesSecureCookies } from "./config";
 
 const set = (value: string) => vi.stubEnv("APP_ORIGIN", value);
 
@@ -31,6 +31,30 @@ describe("appOrigin", () => {
 
     expect(() => appOrigin()).toThrow("APP_ORIGIN");
   });
+});
+
+describe("hstsMaxAgeSeconds", () => {
+  it.each([
+    [undefined, 300],
+    ["", 300],
+    ["  ", 300],
+    ["0", 0],
+    ["86400", 86400],
+    ["31536000", 31536000],
+  ])("reads %j as %s seconds", (value, expected) => {
+    vi.stubEnv("HSTS_MAX_AGE_SECONDS", value);
+
+    expect(hstsMaxAgeSeconds()).toBe(expected);
+  });
+
+  it.each(["abc", "-1", "1.5", "1e6", "31536001", "300 seconds", "999999999"])(
+    "refuses %j, so a typo cannot leave a browser pinned for years",
+    (value) => {
+      vi.stubEnv("HSTS_MAX_AGE_SECONDS", value);
+
+      expect(() => hstsMaxAgeSeconds()).toThrow("HSTS_MAX_AGE_SECONDS");
+    },
+  );
 });
 
 describe("registrationOpen", () => {

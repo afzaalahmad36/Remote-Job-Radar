@@ -39,6 +39,24 @@ export function registrationOpen(): boolean {
   throw new Error("REGISTRATION_ENABLED must be true or false");
 }
 
+const HSTS_DEFAULT_SECONDS = 300; // 5 minutes: a mistake on a first deploy is gone quickly
+const HSTS_MAX_SECONDS = 31_536_000; // one year, the longest we allow
+
+/**
+ * How long a browser is told to use only https for this site (`HSTS_MAX_AGE_SECONDS`). Unset or
+ * blank is 5 minutes, on purpose: HSTS cannot be taken back, so a new deployment starts short.
+ * Raise it (31536000 is a year) only after https has been confirmed to work, including the
+ * certificate renewing. 0 tells browsers to forget the rule.
+ */
+export function hstsMaxAgeSeconds(): number {
+  const value = (process.env.HSTS_MAX_AGE_SECONDS ?? "").trim();
+  if (value === "") return HSTS_DEFAULT_SECONDS;
+  if (!/^[0-9]{1,8}$/.test(value) || Number(value) > HSTS_MAX_SECONDS) {
+    throw new Error(`HSTS_MAX_AGE_SECONDS must be a whole number from 0 to ${HSTS_MAX_SECONDS}`);
+  }
+  return Number(value);
+}
+
 /**
  * Set when proxies stand in front of the web server: how many of them add to `X-Forwarded-For`,
  * and the secret the API shares with us, so that it believes the visitor's address we pass on.

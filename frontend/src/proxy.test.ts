@@ -31,7 +31,7 @@ describe("proxy", () => {
   });
 
   it.each([
-    ["https://jobs.example.com", "max-age=31536000"],
+    ["https://jobs.example.com", "max-age=300"], // the short default of a new deployment
     ["http://127.0.0.1:3000", null], // a browser must not be told to demand https of this machine
     ["http://localhost:3000", null],
   ])("with APP_ORIGIN %s sends the https-only header %s", (origin, expected) => {
@@ -40,5 +40,27 @@ describe("proxy", () => {
     const response = proxy(new NextRequest(`${origin}/login`));
 
     expect(response.headers.get("strict-transport-security")).toBe(expected);
+  });
+
+  it.each([
+    ["31536000", "max-age=31536000"], // raised after https was confirmed
+    ["0", "max-age=0"],
+    ["", "max-age=300"],
+  ])("with HSTS_MAX_AGE_SECONDS %j sends %s", (seconds, expected) => {
+    vi.stubEnv("APP_ORIGIN", "https://jobs.example.com");
+    vi.stubEnv("HSTS_MAX_AGE_SECONDS", seconds);
+
+    const response = proxy(new NextRequest("https://jobs.example.com/login"));
+
+    expect(response.headers.get("strict-transport-security")).toBe(expected);
+  });
+
+  it("sends no https-only header on an http address whatever the setting", () => {
+    vi.stubEnv("APP_ORIGIN", "http://127.0.0.1:3000");
+    vi.stubEnv("HSTS_MAX_AGE_SECONDS", "31536000");
+
+    const response = proxy(new NextRequest("http://127.0.0.1:3000/login"));
+
+    expect(response.headers.get("strict-transport-security")).toBeNull();
   });
 });

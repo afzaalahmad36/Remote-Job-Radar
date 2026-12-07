@@ -129,7 +129,10 @@ httpOnly cookies, so page scripts cannot read them, and call the API for the bro
   a visible form that answers "closed".
 - **Security policy:** `src/proxy.ts` allows only scripts carrying a per-request nonce, so every
   page is rendered per request. With an https `APP_ORIGIN` it also sends
-  `Strict-Transport-Security` (one year, this host only).
+  `Strict-Transport-Security` (this host only). Its length is `HSTS_MAX_AGE_SECONDS`: unset is 300
+  seconds (5 minutes), because a browser cannot be told to forget it sooner. Raise it (31536000 is
+  a year, the most allowed; 0 makes browsers forget) once https has been confirmed to work. A value
+  that is not a whole number in that range stops the server with a message.
 
 Limits:
 
