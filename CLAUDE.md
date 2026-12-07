@@ -116,7 +116,7 @@ job-radar/
 │   ├── integration/
 │   ├── conftest.py
 │   └── *_helpers.py, fakes.py  # shared setup and test doubles
-├── scripts/                    # manual CLI helpers: try_extraction, eval_label, eval_*, recompute_extractions, calibrate_similarity, eval_match_sheet / eval_match_label / eval_match_score (the matching evaluation, docs/MATCHING.md section 10), seed_demo (never run by CI or app code; the web-e2e CI job does run seed_demo), export_openapi (writes frontend/openapi.json; a test fails if it is stale), plus check_no_cv_files (rejects CV files and database dumps; run by pre-commit and by a test) and db_guard (the one place a script opens a database engine)
+├── scripts/                    # manual CLI helpers: try_extraction, eval_label, eval_*, recompute_extractions, calibrate_similarity, eval_match_sheet / eval_match_label / eval_match_score (the matching evaluation, docs/MATCHING.md section 10), seed_demo (never run by CI or app code; the web-e2e CI job does run seed_demo), create_user (makes or deletes one account by hand when sign-up is closed: random password printed once, refuses `ENV=production` without `--allow-production`, writes only to a database named `jobradar`), export_openapi (writes frontend/openapi.json; a test fails if it is stale), plus check_no_cv_files (rejects CV files and database dumps; run by pre-commit and by a test) and db_guard (the one place a script opens a database engine)
 └── frontend/                   # Next.js app (Phase 6: sign-in, matches, jobs, sources, CV, skills and preferences; Phase 5: the applications board; its own Dockerfile and the Compose service `web`; see frontend/README.md). src/lib/matches/explain.ts mirrors app/matching/reasons.py by hand. The browser never calls the API: src/lib/server/ holds tokens, refresh and the forwarding allow-list
 ```
 
@@ -610,6 +610,10 @@ uv run python -m scripts.calibrate_similarity --no-cv
 # fixed public one (throwaway local database only); `--reset` deletes only the demo user. It refuses ENV=production,
 # a database not named jobradar and a remote host. Walkthrough: docs/API_EXAMPLES.md (PowerShell).
 uv run python -m scripts.seed_demo
+# One account by hand (for REGISTRATION_ENABLED=false). Creates it with a random password printed ONCE, or
+# --delete removes it and all it owns after you type the email back (--yes skips that). Local database named
+# jobradar only; with ENV=production it refuses unless --allow-production (which also allows a non-local host).
+uv run python -m scripts.create_user someone@example.com
 # Connectivity ping: ONE real request with fixed text (no database, no stored post) to check the key,
 # endpoint and request shape. It shows the body field names and asks for confirmation. Levels:
 # 1 = model + input + generation_config; 2 = + system_instruction + store=false; 3 = + the JSON-schema

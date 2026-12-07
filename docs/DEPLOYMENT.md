@@ -95,7 +95,15 @@ requirement (this file grows with the project). Items that are already automatic
       same for every request, so it cannot be used to find out which emails have accounts. The
       web app needs the same value (docker-compose passes it to both; with another setup, set it
       on the web server too, or its sign-up page stays visible although the API refuses). Accounts
-      are then made by the owner with a script (added in the next change of this series).
+      are then made by the owner with `scripts/create_user.py` (next item).
+- [ ] **Accounts by hand:** `python -m scripts.create_user someone@example.com` creates the account
+      with a random password, printed once (only its hash is stored). `--delete` removes the account
+      and everything it owns after you type the email back (`--yes` skips the question). With
+      `ENV=production` the script refuses to run unless you pass `--allow-production`, which also
+      lets it write to a database that is not on this machine: run it inside the server's own
+      container, next to the database. It still refuses any database not named `jobradar`. The
+      password appears on that terminal once: do not run it somewhere that records the screen or
+      the shell output, and send it to the person by a channel you trust.
 - [ ] `.env` is never committed. `LLM_EXTRACTION_ENABLED` stays `false` until you mean to ask a
       provider (a deliberate edit).
 
