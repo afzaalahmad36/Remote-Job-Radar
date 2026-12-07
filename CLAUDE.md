@@ -159,6 +159,10 @@ job-radar/
   (`services/readiness.py`, `tasks/readiness.py`) is readiness: the database (`SELECT 1`) and
   Redis (one PING, no retries) side by side, 2 s each; 200 or 503 `not_ready`, and `checks` holds
   only `ok` / `unavailable` (never a reason; the log gets the exception type). No login.
+- **API docs** (`app/main.py`): `/docs`, `/redoc` and `/openapi.json` are served only when
+  `ENV` is not `production`; there they answer 404. `create_app(...).openapi()` still works in
+  code, so `scripts/export_openapi` is unaffected. The web app has no page, route or file with
+  those names and its allow-list cannot forward them (`frontend/src/api-docs-hidden.test.ts`).
 - **Config via environment only** (`app/core/config.py`). No hard-coded secrets, URLs or model names.
   With `ENV=production` the app refuses to start with a weak `SECRET_KEY`, an example database
   password, a wildcard or non-https CORS origin, a fake provider, or no choice for

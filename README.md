@@ -164,7 +164,7 @@ docker compose up --build -d --wait
 
 The **dashboard** is on <http://127.0.0.1:3000>. Type `127.0.0.1`, not `localhost`: pages load
 there too, but signing in is refused. The API is on <http://localhost:8000>, with interactive docs
-at <http://localhost:8000/docs>. To follow the logs: `docker compose logs -f`.
+at <http://localhost:8000/docs> (only when `ENV` is not `production`). To follow the logs: `docker compose logs -f`.
 
 **Embeddings and the LLM are off by default** (`EMBEDDING_PROVIDER=none`, `LLM_PROVIDER=none`,
 `LLM_EXTRACTION_ENABLED=false`): the pipeline then runs on rules and skill overlap only. To turn the

@@ -71,6 +71,13 @@ requirement (this file grows with the project). Items that are already automatic
       Restarting the API does not fix either. It needs no login and each call costs one query and
       one PING, so limit it at the proxy if it is public.
 
+### API docs
+
+- [ ] With `ENV=production` the API does not serve `/docs`, `/redoc` or `/openapi.json` (404), and
+      the web app has no such page, so a visitor cannot list every route. Read the schema from
+      `frontend/openapi.json` in the repository, or run the API with `ENV=development` on your
+      own machine.
+
 ### Logs
 
 - [ ] One JSON object per line on stdout. Every API response has an `X-Request-ID` header, and the
