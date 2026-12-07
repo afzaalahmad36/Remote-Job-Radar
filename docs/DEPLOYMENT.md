@@ -90,6 +90,12 @@ requirement (this file grows with the project). Items that are already automatic
       does not start in production.
 - [ ] `CORS_ORIGINS` is empty (the dashboard needs none) or lists exact `https://` origins. In
       production the app refuses `*` and anything not https.
+- [ ] `REGISTRATION_ENABLED` is `true` or `false` (production refuses to start without a choice).
+      `false` closes sign-up: `POST /api/v1/auth/register` answers 403 `registration_closed`, the
+      same for every request, so it cannot be used to find out which emails have accounts. The
+      web app needs the same value (docker-compose passes it to both; with another setup, set it
+      on the web server too, or its sign-up page stays visible although the API refuses). Accounts
+      are then made by the owner with a script (added in the next change of this series).
 - [ ] `.env` is never committed. `LLM_EXTRACTION_ENABLED` stays `false` until you mean to ask a
       provider (a deliberate edit).
 

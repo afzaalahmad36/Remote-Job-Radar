@@ -161,7 +161,15 @@ job-radar/
   only `ok` / `unavailable` (never a reason; the log gets the exception type). No login.
 - **Config via environment only** (`app/core/config.py`). No hard-coded secrets, URLs or model names.
   With `ENV=production` the app refuses to start with a weak `SECRET_KEY`, an example database
-  password, a wildcard or non-https CORS origin, or a fake provider.
+  password, a wildcard or non-https CORS origin, a fake provider, or no choice for
+  `REGISTRATION_ENABLED`.
+- **Registration** (`REGISTRATION_ENABLED`, `api_deps.require_registration_open`): unset or blank
+  is open (local use); production refuses to start until it is `true` or `false`. When `false`,
+  `POST /auth/register` answers 403 `registration_closed` before the body is validated or the
+  database is touched, so the answer is identical for a new email and a taken one and for a
+  malformed body. Sign-in is unaffected. The web app reads the same variable (docker-compose
+  passes it): `/register` then shows a plain message and the sign-in page drops its link; the
+  API stays the real gate.
 - **Dependency injection** via FastAPI `Depends` (session, current user, settings) to keep code testable.
 
 ---
@@ -633,7 +641,8 @@ DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/jobradar
 TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/jobradar_test
 REDIS_URL=redis://localhost:6379/0
 # In production the app refuses to start if SECRET_KEY is "change-me" or shorter than 32 chars, if
-# DATABASE_URL uses an example password, or if CORS_ORIGINS holds "*" or anything not https.
+# DATABASE_URL uses an example password, or if CORS_ORIGINS holds "*" or anything not https, or
+# if REGISTRATION_ENABLED is not set to true or false.
 SECRET_KEY=change-me
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 REFRESH_TOKEN_EXPIRE_DAYS=7
@@ -717,6 +726,9 @@ TELEGRAM_API_ID=
 TELEGRAM_API_HASH=
 TELEGRAM_SESSION_PATH=./.sessions/telegram
 CORS_ORIGINS=http://localhost:3000
+# Whether anyone can create an account. Blank: open, except with ENV=production, which refuses to
+# start until you write true or false. The web app reads the same value (docker-compose passes it).
+REGISTRATION_ENABLED=
 ENV=development
 ```
 

@@ -21,7 +21,13 @@ const TEXTS = {
 
 const FIELD = "mt-1 w-full rounded border border-slate-400 px-3 py-2";
 
-export function AuthForm({ mode, notice }: { mode: keyof typeof TEXTS; notice?: string }) {
+type AuthFormProps = {
+  mode: keyof typeof TEXTS;
+  notice?: string;
+  canRegister?: boolean; // false hides the "Create an account" link on the sign-in page
+};
+
+export function AuthForm({ mode, notice, canRegister = true }: AuthFormProps) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -89,11 +95,13 @@ export function AuthForm({ mode, notice }: { mode: keyof typeof TEXTS; notice?: 
           {texts.submit}
         </button>
       </form>
-      <p className="mt-4">
-        <Link className="underline" href={texts.other.href}>
-          {texts.other.text}
-        </Link>
-      </p>
+      {(mode === "register" || canRegister) && (
+        <p className="mt-4">
+          <Link className="underline" href={texts.other.href}>
+            {texts.other.text}
+          </Link>
+        </p>
+      )}
     </main>
   );
 }

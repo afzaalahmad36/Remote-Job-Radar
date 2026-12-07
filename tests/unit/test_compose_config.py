@@ -45,6 +45,7 @@ def test_the_web_app_gets_only_its_own_settings(services: dict[str, Any]) -> Non
         # off unless set; the proxy secret only lets the web name a visitor's address
         "TRUSTED_PROXY_COUNT": "${TRUSTED_PROXY_COUNT:-0}",
         "PROXY_SHARED_SECRET": "${PROXY_SHARED_SECRET:-}",
+        "REGISTRATION_ENABLED": "${REGISTRATION_ENABLED:-}",  # blank = open; pages follow the api
     }
     assert "volumes" not in web
 

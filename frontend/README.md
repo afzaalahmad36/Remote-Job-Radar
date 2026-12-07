@@ -123,6 +123,10 @@ httpOnly cookies, so page scripts cannot read them, and call the API for the bro
 - **Refresh:** the API ends a session when a refresh token is used twice. So parallel requests share
   one refresh (`refresh.ts`), and its result is kept for 30 seconds for requests still on their way.
 - **CSRF:** a request that changes something must have `Origin` equal to `APP_ORIGIN`.
+- **Closed sign-up:** with `REGISTRATION_ENABLED=false` (the same value the API has) `/register`
+  shows a plain message, the sign-in page has no sign-up link, and the register route refuses
+  without calling the API. Unset or blank is open. The API refuses too, so a mismatch only costs
+  a visible form that answers "closed".
 - **Security policy:** `src/proxy.ts` allows only scripts carrying a per-request nonce, so every
   page is rendered per request. With an https `APP_ORIGIN` it also sends
   `Strict-Transport-Security` (one year, this host only).
