@@ -12,7 +12,7 @@ export function scoreTone(score: number): { arc: string; text: string } {
   return { arc: "stroke-stone-300", text: "text-stone-600" };
 }
 
-export function ScoreRing({ score, label = "match" }: { score: number; label?: string }) {
+export function ScoreRing({ score, label = "match score" }: { score: number; label?: string }) {
   const tone = scoreTone(score);
   const filled = (Math.min(100, Math.max(0, score)) / 100) * CIRCUMFERENCE;
   return (

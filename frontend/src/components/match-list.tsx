@@ -75,7 +75,8 @@ function Stats({ page }: { page: MatchPage }) {
         >
           <b className="block text-lg leading-tight font-bold tracking-tight sm:text-2xl">
             {value}
-          </b>
+          </b>{" "}
+          {/* The space keeps "20 matches" one phrase for screen readers and text search. */}
           <span className="text-xs text-muted sm:text-sm">{label}</span>
         </p>
       ))}

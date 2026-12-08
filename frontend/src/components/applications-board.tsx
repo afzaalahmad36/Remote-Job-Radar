@@ -97,7 +97,7 @@ export function ApplicationsBoard() {
           <section
             key={status}
             aria-labelledby={`column-${status}`}
-            className="rounded-2xl border border-line bg-sand/60 p-3 md:w-64 md:shrink-0"
+            className="rounded-2xl border border-line bg-sand/60 p-3 md:w-64 md:shrink-0 xl:w-auto xl:min-w-0 xl:flex-1 xl:shrink"
           >
             <h2
               id={`column-${status}`}

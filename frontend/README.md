@@ -48,6 +48,27 @@ in is refused.
   `sources.spec.ts` adds a feed at `example.com` and deletes it again; it looks that name up but
   never fetches a feed.
 
+## Look and feel
+
+A warm theme: a cream page, white cards, warm greys and one orange accent.
+
+- **Colours and shadows** are named once, in `@theme` in [src/app/globals.css](src/app/globals.css)
+  (`canvas`, `sand`, `line`, `ink`, `muted`, `shadow-card`, `shadow-lift`); Tailwind's own palettes
+  do the rest. Every text colour passes WCAG AA on white and on the cream page; `line` and `sand`
+  are for borders and fills only. The axe checks in the e2e tests hold it to that.
+- **Shared pieces** live in [src/components/ui/](src/components/ui/): the class lists for buttons,
+  cards, fields and links (`styles.ts`), hand-drawn line icons (`icon.tsx`, hidden from screen
+  readers: the text next to an icon is what is read), the brand mark, the sign-in frame, pills and
+  the status colours, the score ring, the company avatar, the apply links and the loading, empty and
+  failed states.
+- **No `style` attributes.** The security policy allows styles only with the page's nonce, so a
+  `style="..."` written into the HTML would be blocked. Sizes and colours are classes; the score
+  ring and the skills bar are SVG shapes whose length is an SVG attribute.
+- **System fonts only** (Segoe UI on Windows, the system font elsewhere, Inter if installed):
+  nothing is downloaded.
+- Colour never carries meaning alone: a missing skill also says "(missing)" to a screen reader, a
+  matched one has a tick, a status pill has its name, and the score ring has its number.
+
 ## The match list
 
 - **Score:** a rank for your CV, not a probability. The warnings under it say how it was made; see

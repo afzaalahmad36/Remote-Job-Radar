@@ -65,11 +65,12 @@ export function ApplicationCard({ application, onMoved, onGone }: Props) {
         {deleted ?? (score === null ? "Not scored" : `Match score ${score}`)}
         {saved.length > 0 && ` · ${saved.join(" and ")} saved`}
       </p>
-      <label className="mt-3 flex items-center gap-2 text-xs font-medium text-muted">
+      {/* The label sits above the menu, so the menu gets the card's full width. */}
+      <label className="mt-3 flex flex-col gap-1 text-xs font-medium text-muted">
         Move to
         <select
           aria-label={`Move ${title} to`}
-          className="min-h-8 min-w-0 flex-1 rounded-lg border border-line bg-white px-2 text-sm text-ink hover:border-orange-200 disabled:opacity-60"
+          className="min-h-8 w-full rounded-lg border border-line bg-white px-2 text-sm text-ink hover:border-orange-200 disabled:opacity-60"
           value={application.status}
           disabled={busy}
           onChange={(event) => move(event.target.value as ApplicationStatus)}

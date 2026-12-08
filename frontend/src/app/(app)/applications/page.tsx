@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Applications · Remote Job Radar" };
 
 export default function ApplicationsPage() {
   return (
-    // As wide as the top bar; the six columns scroll sideways inside it on a narrower screen.
+    // As wide as the top bar: from 1280px the six columns share it; below, they scroll sideways.
     <main className="mx-auto max-w-7xl px-4 py-8 sm:py-10">
       <h1 className={pageTitle}>Applications</h1>
       <p className="mt-2 text-muted">

@@ -14,15 +14,20 @@ Files are added only after the review checklist below has been done on each one.
 
 ## Web app screenshots
 
-`06` to `09` are made by a script, `frontend/e2e/screenshots.spec.ts` (taken 2026-12-03 with the
-default settings: no embedding model, so every score is skills only). They show the page alone.
+`06` to `09` are made by a script, `frontend/e2e/screenshots.spec.ts` (taken 2026-12-08, after the
+dashboard redesign, with the embedding model on: scores use the skills and the similarity of the
+texts). They show the page alone, scrolled to the top.
+
+With the embedding model on, scores appear only once the demo posts and the CV have been embedded:
+right after seeding, wait until `GET /api/v1/matches` returns items before running the script, or
+its first page can be an empty list.
 
 | File | What it shows |
 |---|---|
 | `06-web-matches.png` | The top of the match list, as it comes. The 100s are on posts that list few technologies, all of them on Alex's CV (see the root README, "Matching") |
 | `07-web-explanation.png` | One score explained: the best match that is missing a skill |
 | `08-web-sources.png` | The sources page with the demo feed |
-| `09-web-board.png` | The applications board with the seed script's invented applications |
+| `09-web-board.png` | The applications board with the seed script's invented applications, at 1440 px (from 1280 px the six columns fit side by side) |
 
 There is no picture of the CV page: `scripts/check_no_cv_files.py` rejects a CV-named file that is
 not code outside `tests/fixtures/cv`, and no exception was made for a screenshot.
@@ -43,7 +48,7 @@ Go through the review checklist below for each picture before committing it.
 
 ## Demo GIF
 
-`demo.gif` (about 2 MB, 19 seconds, 760 px wide) is the browser's own video of the dashboard, made
+`demo.gif` (about 2 MB, 22 seconds, 760 px wide, recorded 2026-12-08 with the embedding model on) is the browser's own video of the dashboard, made
 by `frontend/e2e/record-demo.mjs`: sign in, the ranked matches, one score explained, the board.
 It records the page alone (no address bar, tabs or other windows). The CV page is not opened, for
 the same reason as above. The file name must not contain "cv" (`scripts/check_no_cv_files.py`).
