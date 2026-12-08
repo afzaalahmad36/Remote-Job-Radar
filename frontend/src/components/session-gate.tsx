@@ -3,7 +3,7 @@
 // Everything signed-in sits inside this. It is not what protects the data (the `/api` routes do):
 // it only sends a visitor without a session to the sign-in page.
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 
 import type { components } from "@/lib/api/schema";
@@ -11,10 +11,56 @@ import { callOurApi } from "@/lib/browser-api";
 import { errorCode, messageFor } from "@/lib/messages";
 import { confirmLeave } from "@/lib/unsaved";
 
+import { Brand } from "./ui/brand";
+import { Icon, type IconName } from "./ui/icon";
+import { button } from "./ui/styles";
+
 type User = components["schemas"]["UserRead"];
 type State = { user: User } | { problem: string } | null; // null: still loading
 
 const SIGN_OUT_FAILED = "Signing out did not work. Try again.";
+
+const PAGES: { href: string; label: string; icon: IconName }[] = [
+  { href: "/", label: "Matches", icon: "sparkle" },
+  { href: "/jobs", label: "Jobs", icon: "briefcase" },
+  { href: "/applications", label: "Applications", icon: "columns" },
+  { href: "/sources", label: "Sources", icon: "feed" },
+  { href: "/cv", label: "CV", icon: "file" },
+  { href: "/preferences", label: "Preferences", icon: "sliders" },
+];
+
+/** True when `path` is that page or one below it ("/applications/<id>" is Applications). */
+function isCurrent(href: string, path: string): boolean {
+  return href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+}
+
+function MainNav() {
+  const path = usePathname();
+  return (
+    // Below 1280px the tabs get their own row and scroll sideways inside it, not the page.
+    <nav
+      aria-label="Main"
+      className="order-last -mx-1 flex w-[calc(100%+0.5rem)] gap-1 overflow-x-auto pb-1 xl:order-none xl:mx-0 xl:w-auto xl:pb-0"
+    >
+      {PAGES.map(({ href, label, icon }) => {
+        const current = isCurrent(href, path);
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={current ? "page" : undefined}
+            className={`flex min-h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-medium transition-colors ${
+              current ? "bg-orange-100 text-orange-900" : "text-muted hover:bg-sand hover:text-ink"
+            }`}
+          >
+            <Icon name={icon} />
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
 
 /** Where to go after signing out, or null if it did not happen. */
 async function requestSignOut(): Promise<string | null> {
@@ -30,18 +76,21 @@ async function requestSignOut(): Promise<string | null> {
 
 function Waiting({ problem, onRetry }: { problem?: string; onRetry: () => void }) {
   return (
-    <main className="mx-auto max-w-2xl px-4 py-12">
-      <h1 className="text-2xl font-semibold">Remote Job Radar</h1>
+    <main className="mx-auto max-w-md px-4 py-16">
+      <h1>
+        <Brand />
+      </h1>
       {!problem ? (
-        <p role="status" className="mt-3">
+        <p role="status" className="mt-6 text-muted">
           Loading…
         </p>
       ) : (
         <>
-          <p role="alert" className="mt-3">
+          <p role="alert" className="mt-6 rounded-xl bg-rose-50 px-4 py-3 text-rose-800">
             {problem}
           </p>
-          <button type="button" onClick={onRetry} className="mt-3 underline">
+          <button type="button" onClick={onRetry} className={`${button.secondary} mt-4`}>
+            <Icon name="refresh" />
             Try again
           </button>
         </>
@@ -85,35 +134,26 @@ export function SessionGate({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-        <span className="font-semibold">Remote Job Radar</span>
-        {/* Each link at least 24px wide, so a short one such as "CV" can be tapped. */}
-        <nav aria-label="Main" className="flex flex-wrap gap-4 [&>a]:min-w-6 [&>a]:text-center">
-          <Link className="underline" href="/">
-            Matches
-          </Link>
-          <Link className="underline" href="/jobs">
-            Jobs
-          </Link>
-          <Link className="underline" href="/applications">
-            Applications
-          </Link>
-          <Link className="underline" href="/sources">
-            Sources
-          </Link>
-          <Link className="underline" href="/cv">
-            CV
-          </Link>
-          <Link className="underline" href="/preferences">
-            Preferences
-          </Link>
-        </nav>
-        <span className="flex items-center gap-3">
-          <span className="break-all">{state.user.email}</span>
-          <button type="button" onClick={signOut} className="underline">
-            Sign out
-          </button>
-        </span>
+      <header className="sticky top-0 z-20 border-b border-line bg-canvas/90 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+          <Brand />
+          <MainNav />
+          <div className="ml-auto flex min-w-0 items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="grid size-8 shrink-0 place-items-center rounded-full bg-linear-to-br from-amber-200 to-orange-300 text-sm font-bold text-orange-950"
+            >
+              {state.user.email.charAt(0).toUpperCase()}
+            </span>
+            <span className="min-w-0 max-w-56 truncate text-sm text-muted" title={state.user.email}>
+              {state.user.email}
+            </span>
+            <button type="button" onClick={signOut} className={button.quiet}>
+              <Icon name="signOut" />
+              Sign out
+            </button>
+          </div>
+        </div>
       </header>
       {children}
     </>

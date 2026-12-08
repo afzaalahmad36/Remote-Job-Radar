@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-white font-sans text-slate-900">{children}</body>
+      <body className="min-h-screen bg-canvas font-sans text-ink">{children}</body>
     </html>
   );
 }

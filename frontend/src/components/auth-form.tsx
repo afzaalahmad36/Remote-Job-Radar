@@ -6,20 +6,23 @@ import { type FormEvent, useState } from "react";
 
 import { errorCode, messageFor, UNAVAILABLE } from "@/lib/messages";
 
+import { AuthShell } from "./ui/auth-shell";
+import { button, field, textLink } from "./ui/styles";
+
 const TEXTS = {
   login: {
     title: "Sign in",
+    intro: "Welcome back. Your matches are waiting.",
     submit: "Sign in",
     other: { href: "/register", text: "Create an account" },
   },
   register: {
     title: "Create an account",
+    intro: "Upload your CV and see remote jobs ranked against it.",
     submit: "Create account",
     other: { href: "/login", text: "I already have an account" },
   },
 } as const;
-
-const FIELD = "mt-1 w-full rounded border border-slate-400 px-3 py-2";
 
 type AuthFormProps = {
   mode: keyof typeof TEXTS;
@@ -56,24 +59,23 @@ export function AuthForm({ mode, notice, canRegister = true }: AuthFormProps) {
   }
 
   return (
-    <main className="mx-auto max-w-sm px-4 py-12">
-      <h1 className="text-2xl font-semibold">{texts.title}</h1>
+    <AuthShell title={texts.title} intro={texts.intro}>
       {notice && (
-        <p role="status" className="mt-3 rounded bg-amber-100 px-3 py-2">
+        <p role="status" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-amber-900">
           {notice}
         </p>
       )}
       {/* method="post": before the script has loaded, the browser must not put the password
           into the address bar. */}
-      <form method="post" onSubmit={submit} className="mt-4 space-y-4">
-        <label className="block">
+      <form method="post" onSubmit={submit} className="mt-6 space-y-4">
+        <label className="block text-sm font-medium">
           Email
-          <input className={FIELD} type="email" name="email" autoComplete="email" required />
+          <input className={field} type="email" name="email" autoComplete="email" required />
         </label>
-        <label className="block">
+        <label className="block text-sm font-medium">
           Password
           <input
-            className={FIELD}
+            className={field}
             type="password"
             name="password"
             autoComplete={mode === "login" ? "current-password" : "new-password"}
@@ -83,25 +85,25 @@ export function AuthForm({ mode, notice, canRegister = true }: AuthFormProps) {
           />
         </label>
         {error && (
-          <p role="alert" className="text-red-700">
+          <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">
             {error}
           </p>
         )}
         <button
           type="submit"
           disabled={busy}
-          className="w-full rounded bg-slate-900 px-3 py-2 text-white disabled:opacity-60"
+          className={`${button.primary} w-full`}
         >
           {texts.submit}
         </button>
       </form>
       {(mode === "register" || canRegister) && (
-        <p className="mt-4">
-          <Link className="underline" href={texts.other.href}>
+        <p className="mt-6 text-center text-sm">
+          <Link className={textLink} href={texts.other.href}>
             {texts.other.text}
           </Link>
         </p>
       )}
-    </main>
+    </AuthShell>
   );
 }

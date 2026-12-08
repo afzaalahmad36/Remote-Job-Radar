@@ -6,13 +6,15 @@ import { useLeaveWarning } from "@/lib/unsaved";
 import { SessionGate } from "./session-gate";
 
 const router = { replace: vi.fn() }; // one object, as in Next.js: the effect depends on it
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+const where = { path: "/" };
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => where.path }));
 
 const fetchMock = vi.fn<typeof fetch>();
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const signedIn = () => json(200, { email: "a@example.com" });
 
 beforeEach(() => {
+  where.path = "/";
   router.replace.mockReset();
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
@@ -35,6 +37,22 @@ describe("SessionGate", () => {
     expect(screen.queryByText("private page")).toBeNull();
     expect(await screen.findByText("private page")).toBeDefined();
     expect(screen.getByText("a@example.com")).toBeDefined();
+  });
+
+  it.each([
+    ["/", "Matches"],
+    ["/jobs", "Jobs"],
+    ["/applications/0b7c6f4e-2f7a-4d55-9d1e-3f2d9c6b8a10", "Applications"],
+  ])("marks the tab of %s as the current page", async (path, tab) => {
+    where.path = path;
+    fetchMock.mockResolvedValue(signedIn());
+
+    open();
+    await screen.findByText("private page");
+
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    const current = [...nav.querySelectorAll('[aria-current="page"]')].map((a) => a.textContent);
+    expect(current).toEqual([tab]); // exactly one, so "/" does not light up on every page
   });
 
   it.each([
