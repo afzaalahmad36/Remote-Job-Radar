@@ -212,6 +212,13 @@ def test_git_keeps_the_example_and_ignores_the_real_env_file() -> None:
     assert ".env.*" in ignore and ignore.index("!.env.prod.example") > ignore.index(".env.*")
 
 
+def test_the_image_holds_the_scripts_folder_for_creating_accounts_by_hand() -> None:
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8").splitlines()
+
+    assert "COPY scripts ./scripts" in dockerfile  # `prod exec api python -m scripts.create_user`
+    assert "scripts/" not in (ROOT / ".dockerignore").read_text(encoding="utf-8")
+
+
 def test_ci_renders_the_production_file_with_the_example_settings() -> None:
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 

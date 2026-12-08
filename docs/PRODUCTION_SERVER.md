@@ -87,16 +87,16 @@ Written for any Linux server with Docker. It was **not** done on a real one.
    `curl -I https://YOUR-NAME/` should answer from the web app with a real certificate. If it does
    not, `prod logs caddy` says why (usually DNS has not spread yet, or port 80 is closed). **Do not
    keep retrying for hours**: Let's Encrypt limits failed attempts, and a blocked name has to wait.
-8. **The first account.** With sign-up closed, make it by hand. The image does not contain the
-   `scripts/` folder, so mount it for the one command:
+8. **The first account.** With sign-up closed, make it by hand, inside the running API
+   container (next to the database):
 
    ```bash
-   prod run --rm --no-deps -v "$PWD/scripts:/app/scripts:ro" api \
-     python -m scripts.create_user you@example.com --allow-production
+   prod exec api python -m scripts.create_user you@example.com --allow-production
    ```
 
-   It prints a random password once. (`--help` was run this way against a development image; the
-   whole command against the production stack was not.)
+   It prints a random password once. (The image holds the `scripts/` folder. Only `--help` was run,
+   with the folder mounted into a development image; the command was not run against the
+   production stack.)
 9. **Only now raise HSTS.** Once the site has worked over https for a while, including one
    certificate renewal (Caddy renews about 30 days before the end of the 90), set
    `HSTS_MAX_AGE_SECONDS=31536000` in `.env.prod` and `prod up -d web`. A browser that has seen a
@@ -320,7 +320,7 @@ backups are data.
 6. Check: `docker ps -a` and `docker volume ls` list nothing of this project, and the name no longer
    resolves.
 
-To remove one person's data while the server runs, use the same mounted command as for the first
+To remove one person's data while the server runs, use the same command as for the first
 account with `--delete` (see "Building the server", step 8; `DEPLOYMENT.md` has the details). It removes their account
 and everything they own from the live database; **older backups keep it** until they are deleted
 (see "Backups").
@@ -357,6 +357,6 @@ account, the invented CV):
 Not tried: the whole stack **including** Caddy at once; a real server, real DNS or a real
 certificate (so the Let's Encrypt part, including renewal, is unverified); the `scp` pull and the scheduled task;
 the healthchecks.io (or any) service; cron on a server; the whole-server recovery; mail from
-cron; the Arm image. In the age drill, age itself ran inside a throwaway container because no Age
+cron; the Arm image; `create_user` against the production database. In the age drill, age itself ran inside a throwaway container because no Age
 program is installed on the development machine; the scripts and the key separation (public key
 and ciphertext on one side, the private key file on the other) were exactly as described.
