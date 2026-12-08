@@ -150,6 +150,14 @@ requirement (this file grows with the project). Items that are already automatic
 
 For a short demo from your own machine, `docker-compose.demo.yml` and [DEMO_TUNNEL.md](DEMO_TUNNEL.md) run a second copy of the stack as `ENV=production` with sign-up closed and no model, and publish only the dashboard. It is not a deployment: it ends when you close the tunnel and delete the stack.
 
+## Production server (not deployed)
+
+`docker-compose.prod.yml`, `deploy/caddy/Caddyfile` and `.env.prod.example` describe the stack for
+one Linux server (Caddy for https, every secret required, Redis with a password, memory limits from
+measurements). `deploy/` also holds the encrypted backup, restore and health-check scripts.
+The runbook is [PRODUCTION_SERVER.md](PRODUCTION_SERVER.md). **Not deployed; the Arm image was not
+built; no real certificate was issued; the terms of any free hosting offer were not checked.**
+
 ## 5. Web app (`frontend/`)
 
 - [ ] `APP_ORIGIN` is the one public `https://` address (Compose sets the local one). It decides

@@ -178,6 +178,7 @@ def test_the_caddyfile_takes_the_name_from_the_environment_and_keeps_no_access_l
     assert "admin off" in lines
     assert not [line for line in lines if line.startswith("log")]  # no address or URL on disk
     assert "max_size 3MB" in lines
+    assert "protocols h1 h2" in lines  # only TCP is published, so no HTTP/3 advertised
     assert not [line for line in lines if line.startswith("http://") or "auto_https off" in line]
 
 

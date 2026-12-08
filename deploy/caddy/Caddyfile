@@ -5,6 +5,10 @@
 {
 	# The admin API would listen inside the container: nothing needs it.
 	admin off
+	# Only TCP is published (80, 443), so do not advertise HTTP/3, which needs UDP.
+	servers {
+		protocols h1 h2
+	}
 }
 
 {$SITE_ADDRESS} {

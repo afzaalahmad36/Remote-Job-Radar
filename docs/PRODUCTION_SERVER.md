@@ -1,8 +1,9 @@
 # Production server runbook
 
-> **Status: not deployed.** Everything here was written and tried on a development machine with
-> Caddy's own test certificate. **A real certificate was never issued**, no server was created, and
-> the Arm image was not built. Treat the steps as a checked draft, not a record of a live system.
+> **Status: not deployed.** Everything here was written and tried on a development machine.
+> **A real certificate was never issued**: Caddy was only run with its own test certificate for
+> `localhost`. No server was created, and the Arm image was not built. Treat the steps as a
+> checked draft, not a record of a live system.
 > What was and was not tried is listed in [the last section](#what-was-and-was-not-tried).
 
 This is the runbook for one Linux server that runs `docker-compose.prod.yml` behind Caddy. The
@@ -14,6 +15,113 @@ Commands assume you are in the folder that holds `docker-compose.prod.yml`, and 
 ```bash
 alias prod='docker compose -f docker-compose.prod.yml --env-file .env.prod'
 ```
+
+## What size of server
+
+Peaks measured on a development machine with the production file (a sign-in, a 10-page PDF upload
+near the limits, 20 matches scored, six pages loaded in parallel). Each is that container's own
+peak, taken from its cgroup (page cache included), not one moment's total:
+
+| Service | Peak | Limit in the file |
+|---|---|---|
+| db | 159 MiB | 512 MB |
+| redis | 42 MiB | 128 MB |
+| api | 241 MiB | 640 MB |
+| worker | 234 MiB | 512 MB |
+| beat | 85 MiB | 256 MB |
+| worker-embed | 461 MiB | 640 MB |
+| web | 314 MiB | 512 MB |
+| caddy | 36 MiB | 128 MB |
+
+The peaks add up to about 1.6 GiB (about 1.1 GiB without `worker-embed`). The limits add up to
+about 3.3 GiB, which is a ceiling, not a need.
+
+- **Minimum: 2 GiB of RAM** (and 1 GiB of swap, as a cushion), 2 vCPU, 20 GB of disk (the images
+  are well over 1 GB together, the logs are capped at 30 MB per container, and the database grows
+  with the posts). It will run, with little left over, and the embedding model is the first thing to be
+  restarted when memory is short.
+- **Comfortable: 4 GiB.** Choose this if the database holds more than a few thousand posts.
+- The database peak was measured with about 100 posts. It grows with the data and with the cache
+  Postgres uses; look at `docker stats` after a month.
+- Not measured: a long run, many users at once, a database of real size.
+
+## Building the server
+
+Written for any Linux server with Docker. It was **not** done on a real one.
+
+1. **Choose the machine.** Debian 12 or Ubuntu 24.04 LTS, 2 GiB or more (above). **x86 and Arm
+   (arm64) are both meant to work, and neither was tried.** The Python wheels the image needs
+   (onnxruntime, numpy, Pillow, tokenizers) are listed for `linux/arm64` in `uv.lock`, and the
+   base images (pgvector, Redis, Caddy, Node) are published for both, but the Arm image was never
+   built and an Arm server was never started; build it once on the server and read the output.
+   Free Arm servers exist at some cloud providers; their terms, limits and whether the free tier
+   is still offered were **not checked**. Read them yourself, and note that a free machine can
+   still be reclaimed.
+2. **A name for the server.** HTTPS needs a DNS name, not an IP address. Either a domain you buy
+   (a few dollars a year) or a free subdomain from a dynamic-DNS provider (check its terms).
+   Make an `A` record (and an `AAAA` one for IPv6) for the name that points at the server's address.
+   This name is `SITE_ADDRESS`. Without a name that resolves to the server, Caddy cannot get a
+   certificate, and the stack only works on `localhost`.
+3. **Open the ports.** In the provider's firewall allow `22` (SSH, ideally from your address only),
+   `80` and `443` (TCP). **Port 80 must stay open**: Let's Encrypt asks for it, and Caddy answers
+   it and redirects the rest to https. Nothing else is published (a test checks that).
+4. **Harden the host** (first, before the stack):
+   - Make a normal user, add your **public SSH key**, then turn off password login and root login
+     (`PasswordAuthentication no`, `PermitRootLogin no` in `/etc/ssh/sshd_config`, then reload
+     `ssh`). Check a second login works before you close the first one.
+   - Turn on the firewall as well (`ufw allow 22,80,443/tcp`, `ufw enable`), but know that
+     **Docker's published ports bypass ufw**, so ufw is not what keeps the database private. What
+     does is that the Compose file publishes no other port. Check with `ss -tlnp`.
+   - Install updates automatically (`unattended-upgrades` on Debian and Ubuntu) and reboot when the
+     kernel asks. The containers restart by themselves (`restart: unless-stopped`).
+   - Membership of the `docker` group is the same as root on that machine: only your own user.
+5. **Install Docker** from Docker's own repository (the Compose plugin comes with it), then copy
+   the project: `git clone` the repository into `/srv/jobradar`.
+6. **Settings:** `cp .env.prod.example .env.prod`, `chmod 600 .env.prod`, and replace every
+   `REPLACE_ME`. Make each secret with `python3 -c "import secrets; print(secrets.token_hex(24))"`
+   (letters and digits only, the two passwords end up inside addresses). Keep
+   `REGISTRATION_ENABLED=false` unless you want anyone to sign up. Leave
+   `HSTS_MAX_AGE_SECONDS=300`. The app refuses to start with a weak or example value.
+7. **Start:** `prod up --build -d` (the first build downloads the model weights into the image and
+   takes several minutes). Then `prod ps` should show every service healthy, and
+   `curl -I https://YOUR-NAME/` should answer from the web app with a real certificate. If it does
+   not, `prod logs caddy` says why (usually DNS has not spread yet, or port 80 is closed). **Do not
+   keep retrying for hours**: Let's Encrypt limits failed attempts, and a blocked name has to wait.
+8. **The first account.** With sign-up closed, make it by hand. The image does not contain the
+   `scripts/` folder, so mount it for the one command:
+
+   ```bash
+   prod run --rm --no-deps -v "$PWD/scripts:/app/scripts:ro" api \
+     python -m scripts.create_user you@example.com --allow-production
+   ```
+
+   It prints a random password once. (`--help` was run this way against a development image; the
+   whole command against the production stack was not.)
+9. **Only now raise HSTS.** Once the site has worked over https for a while, including one
+   certificate renewal (Caddy renews about 30 days before the end of the 90), set
+   `HSTS_MAX_AGE_SECONDS=31536000` in `.env.prod` and `prod up -d web`. A browser that has seen a
+   long value refuses plain http to that name for that long, so a mistake costs more the longer
+   the number. `0` makes browsers forget it.
+10. **Backups and monitoring** (the next sections), before anyone relies on the server.
+
+## Updating and rolling back
+
+```bash
+cd /srv/jobradar
+deploy/backup.sh --exclude-cv-data        # a fresh backup first (see "Backups")
+git fetch && git checkout <tag or commit>
+prod up --build -d                        # the api runs the migrations on start
+prod ps                                   # wait until everything is healthy
+```
+
+- **Rolling back the code** is `git checkout <earlier commit>` and `prod up --build -d`. A
+  migration is **not** undone by that: a newer schema under older code can fail. If the update
+  included a migration, the way back is to restore the backup made just before it (see
+  "Restoring") into a fresh database and point the stack at it, not to run old code on new tables.
+  Read the commit's migration before updating.
+- Updating the base images (`pgvector`, `redis`, `caddy`) is `prod pull && prod up -d`. A new
+  **major** Postgres version needs a dump and restore, not a pull.
+- Look at `docker stats --no-stream` after an update, and at the three sweep lines in the logs.
 
 ## Backups
 
@@ -212,8 +320,8 @@ backups are data.
 6. Check: `docker ps -a` and `docker volume ls` list nothing of this project, and the name no longer
    resolves.
 
-To remove one person's data while the server runs: `python -m scripts.create_user EMAIL --delete`
-(inside the API container, with `--allow-production`; see `DEPLOYMENT.md`). It removes their account
+To remove one person's data while the server runs, use the same mounted command as for the first
+account with `--delete` (see "Building the server", step 8; `DEPLOYMENT.md` has the details). It removes their account
 and everything they own from the live database; **older backups keep it** until they are deleted
 (see "Backups").
 
@@ -235,7 +343,19 @@ account, the invented CV):
   (`tests/unit/test_deploy_scripts.py`): ping on success, failure ping and log line on a problem,
   no private key accepted on the server, a failing dump leaves no file.
 
-Not tried: a real server, real DNS or a real certificate; the `scp` pull and the scheduled task;
+- **Caddy with the real `deploy/caddy/Caddyfile`**, as a container with its own test certificate
+  for `localhost`, in front of a stand-in web server that printed the headers it received. A
+  request that carried `X-Forwarded-For: 6.6.6.6, 7.7.7.7`, `X-Client-IP` and `X-Proxy-Secret`
+  reached the stand-in with `X-Forwarded-For` set to the one address Caddy saw, with the other two
+  headers gone and no `Server` header. A 4 MB body got 413. No HTTP/3 was advertised. Peak
+  memory 36 MiB. (The reverse proxy was not in front of the real web server in this check; the
+  web server's own handling of those headers was tried separately, and the API only believes
+  the address when the shared secret comes with it, which tests cover.)
+- The production stack **without** Caddy: it started healthy, sign-in worked, a near-limit PDF
+  uploaded and scored, the logs held no secret, and the peaks above were taken.
+
+Not tried: the whole stack **including** Caddy at once; a real server, real DNS or a real
+certificate (so the Let's Encrypt part, including renewal, is unverified); the `scp` pull and the scheduled task;
 the healthchecks.io (or any) service; cron on a server; the whole-server recovery; mail from
 cron; the Arm image. In the age drill, age itself ran inside a throwaway container because no Age
 program is installed on the development machine; the scripts and the key separation (public key

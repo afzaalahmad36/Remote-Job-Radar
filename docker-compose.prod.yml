@@ -1,6 +1,7 @@
 # The stack for ONE Linux server on the internet (docs/DEPLOYMENT.md, "Production server").
-# NOT DEPLOYED: this file was only run on a development machine, with Caddy's own test certificate
-# instead of a real one. It is a standalone file, not an overlay, so no development default
+# NOT DEPLOYED. It was run on a development machine (the stack without Caddy; Caddy and its
+# Caddyfile separately, against a stand-in web server, with Caddy's own test certificate). No real
+# certificate was ever issued. It is a standalone file, not an overlay, so no development default
 # (the `postgres` password, a published port) can leak into it.
 #
 # Always give the env file as well, because Compose reads variables for THIS file from it:
@@ -234,7 +235,7 @@ services:
     restart: unless-stopped
     logging: *logging
     networks: [edge]
-    mem_limit: 128m # not measured (Caddy could not be started in the trial, see the doc)
+    mem_limit: 128m # measured peak 36 MiB (idle, a few requests); the rest is headroom
     ports:
       - "80:80"
       - "443:443"
