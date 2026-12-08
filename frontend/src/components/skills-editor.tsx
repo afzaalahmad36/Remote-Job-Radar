@@ -4,6 +4,8 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 
+import { Icon } from "@/components/ui/icon";
+import { button, card, field } from "@/components/ui/styles";
 import type { components } from "@/lib/api/schema";
 import { callOurApi } from "@/lib/browser-api";
 import { SENIORITY } from "@/lib/matches/format";
@@ -21,9 +23,9 @@ function Suggestions({ suggestions }: { suggestions: SkillsView["suggestions"] }
   const { years_of_experience: years, seniority } = suggestions;
   if (!years && !seniority) return null;
   return (
-    <div className="mt-3 text-sm text-slate-700">
+    <div className="mt-6 rounded-xl bg-canvas p-4 text-sm text-muted">
       <p>Guesses from your CV. They are only shown to you and never affect a score.</p>
-      <ul className="list-disc pl-5">
+      <ul className="mt-1 list-disc pl-5 text-ink">
         {years && <li>Years of experience: {years.value}</li>}
         {seniority && <li>Level: {SENIORITY[seniority.value]}</li>}
       </ul>
@@ -78,59 +80,60 @@ function Editor({ initial }: { initial: SkillsView }) {
 
   return (
     <>
-      <p className="text-sm text-slate-700">
+      <p className="mt-1 text-sm text-muted">
         {view.edited ? "Your own list." : "Found in your CV."} Add what is missing and remove what is
         wrong.
       </p>
       {skills.length === 0 ? (
-        <p className="mt-3">No skills in the list.</p>
+        <p className="mt-4 text-muted">No skills in the list.</p>
       ) : (
-        <ul aria-label="Your skills" className="mt-3 flex flex-wrap gap-2 text-sm">
+        <ul aria-label="Your skills" className="mt-4 flex flex-wrap gap-2 text-sm">
           {skills.map((skill) => (
-            <li key={skill} className="flex items-center gap-1 rounded border px-2 py-0.5">
+            <li
+              key={skill}
+              className="flex items-center gap-1 rounded-full bg-emerald-50 py-0.5 pr-1 pl-3 font-medium text-emerald-800"
+            >
               <span className="break-all">{skill}</span>
               <button
                 type="button"
                 aria-label={`Remove ${skill}`}
-                className="px-1"
+                className="grid size-6 place-items-center rounded-full hover:bg-emerald-100"
                 onClick={() => edit(skills.filter((other) => other !== skill))}
               >
-                ×
+                <Icon name="close" className="size-3.5" />
               </button>
             </li>
           ))}
         </ul>
       )}
-      <form method="post" onSubmit={add} className="mt-3 flex flex-wrap items-end gap-2">
-        <label className="block text-sm">
+      <form method="post" onSubmit={add} className="mt-4 flex flex-wrap items-end gap-2">
+        <label className="block text-sm font-medium">
           Add a skill
           <input
             value={typed}
             maxLength={MAX_SKILL_CHARS}
             onChange={(event) => setTyped(event.target.value)}
-            className="mt-1 block rounded border border-slate-400 px-2 py-1"
+            className={`${field} w-56`}
           />
         </label>
-        <button type="submit" className="rounded border border-slate-400 px-3 py-1 text-sm">
+        <button type="submit" className={`${button.secondary} min-h-10`}>
+          <Icon name="plus" />
           Add
         </button>
       </form>
-      <button
-        type="button"
-        disabled={busy || !changed}
-        onClick={save}
-        className="mt-3 rounded bg-slate-900 px-3 py-1.5 text-white disabled:opacity-60"
-      >
-        Save skills
-      </button>
-      {changed && <p className="mt-2 text-sm">You have changes that are not saved.</p>}
-      {saved && (
-        <p role="status" className="mt-2">
-          Skills saved. Your jobs are being scored again.
-        </p>
-      )}
+      <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+        <button type="button" disabled={busy || !changed} onClick={save} className={button.primary}>
+          Save skills
+        </button>
+        {changed && <p className="text-sm text-amber-800">You have changes that are not saved.</p>}
+        {saved && (
+          <p role="status" className="text-sm text-emerald-800">
+            Skills saved. Your jobs are being scored again.
+          </p>
+        )}
+      </div>
       {problem && (
-        <p role="alert" className="mt-2 text-red-700">
+        <p role="alert" className="mt-2 text-sm text-rose-800">
           {problem}
         </p>
       )}
@@ -158,12 +161,20 @@ export function SkillsEditor() {
   }, [router]);
 
   return (
-    <section aria-labelledby="skills">
+    <section aria-labelledby="skills" className={`${card} p-6`}>
       <h2 id="skills" className="text-lg font-semibold">
         Skills
       </h2>
-      {!state && <p role="status">Loading skills…</p>}
-      {state && "problem" in state && <p role="alert">{state.problem}</p>}
+      {!state && (
+        <p role="status" className="mt-2 text-muted">
+          Loading skills…
+        </p>
+      )}
+      {state && "problem" in state && (
+        <p role="alert" className="mt-2 text-rose-800">
+          {state.problem}
+        </p>
+      )}
       {state && "view" in state && <Editor initial={state.view} />}
     </section>
   );

@@ -12,6 +12,8 @@ import {
   mailtoLink,
   MAX_DRAFT_CHARS,
 } from "@/lib/applications";
+import { Icon } from "@/components/ui/icon";
+import { button, card, field } from "@/components/ui/styles";
 import { callOurApi } from "@/lib/browser-api";
 import { messageFor } from "@/lib/messages";
 
@@ -55,55 +57,52 @@ export function ApplicationDraft({ id, saved, applyEmail, onSaved }: Props) {
   }
 
   return (
-    <section aria-labelledby="draft-heading">
+    <section aria-labelledby="draft-heading" className={`${card} p-6`}>
       <h2 id="draft-heading" className="text-lg font-semibold">
         Email draft
       </h2>
-      <p className="mt-1 text-sm text-slate-700">
+      <p className="mt-1 text-sm text-muted">
         Made from a template, not by an AI model. You send it yourself, with your CV attached.
       </p>
-      <p className="mt-2 flex flex-wrap items-center gap-4">
+      <p className="mt-4 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          className="underline disabled:opacity-60"
+          className={button.secondary}
           disabled={busy}
           onClick={() => (text.trim() ? setAsking(true) : write())}
         >
+          <Icon name="file" />
           Write a draft
         </button>
-        <button
-          type="button"
-          className="underline disabled:opacity-60"
-          disabled={!text}
-          onClick={copy}
-        >
+        <button type="button" className={button.secondary} disabled={!text} onClick={copy}>
           Copy
         </button>
         {mailto && (
-          <a className="underline" href={mailto}>
+          <a className={button.secondary} href={mailto}>
+            <Icon name="mail" />
             Open in mail
           </a>
         )}
       </p>
       {asking && (
-        <div role="alert" className="mt-2 rounded bg-amber-100 px-3 py-2">
+        <div role="alert" className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-amber-950">
           <p>Replace the text in the editor with a new draft?</p>
-          <p className="mt-2 flex gap-4">
-            <button type="button" className="underline" onClick={write}>
+          <p className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className={button.primary} onClick={write}>
               Yes, replace it
             </button>
-            <button type="button" className="underline" onClick={() => setAsking(false)}>
+            <button type="button" className={button.secondary} onClick={() => setAsking(false)}>
               Keep my text
             </button>
           </p>
         </div>
       )}
-      <p role="status" className="mt-1 text-sm">
+      <p role="status" className="mt-2 text-sm text-muted">
         {message}
       </p>
       <textarea
         aria-labelledby="draft-heading"
-        className="mt-1 w-full rounded border border-slate-400 p-2"
+        className={`${field} text-sm leading-relaxed`}
         rows={14}
         value={text}
         onChange={(event) => {

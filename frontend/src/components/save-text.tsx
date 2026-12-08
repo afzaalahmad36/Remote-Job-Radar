@@ -4,6 +4,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { button } from "@/components/ui/styles";
 import type { ApplicationDetail } from "@/lib/applications";
 import { callOurApi } from "@/lib/browser-api";
 import { messageFor } from "@/lib/messages";
@@ -48,21 +49,21 @@ export function SaveText({ id, field, what, text, saved, limit, onSaved }: Props
   }
 
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-3 text-sm">
+    <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
       <button
         type="button"
-        className="rounded border border-slate-500 px-3 py-1 disabled:opacity-60"
+        className={button.primary}
         disabled={busy || !changed || tooLong}
         onClick={save}
       >
         Save {what}
       </button>
-      <span className={tooLong ? "text-red-700" : "text-slate-600"}>
+      <span className={tooLong ? "text-rose-800" : "text-muted"}>
         {text.length} of {limit} characters{tooLong && ": too long to save"}
       </span>
       <span role="status">{changed ? "Not saved yet." : message}</span>
       {problem && (
-        <span role="alert" className="text-red-700">
+        <span role="alert" className="text-rose-800">
           {problem}
         </span>
       )}
