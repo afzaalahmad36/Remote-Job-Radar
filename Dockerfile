@@ -65,6 +65,8 @@ COPY --from=model /models /models
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
+# The manual helpers (create_user for a closed sign-up, db_guard); never run by the app itself.
+COPY scripts ./scripts
 
 USER app
 

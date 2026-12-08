@@ -150,6 +150,14 @@ requirement (this file grows with the project). Items that are already automatic
 
 For a short demo from your own machine, `docker-compose.demo.yml` and [DEMO_TUNNEL.md](DEMO_TUNNEL.md) run a second copy of the stack as `ENV=production` with sign-up closed and no model, and publish only the dashboard. It is not a deployment: it ends when you close the tunnel and delete the stack.
 
+## Production server (not deployed)
+
+`docker-compose.prod.yml`, `deploy/caddy/Caddyfile` and `.env.prod.example` describe the stack for
+one Linux server (Caddy for https, every secret required, Redis with a password, memory limits from
+measurements). `deploy/` also holds the encrypted backup, restore and health-check scripts.
+The runbook is [PRODUCTION_SERVER.md](PRODUCTION_SERVER.md). **Not deployed; the Arm image was not
+built; no real certificate was issued; the terms of any free hosting offer were not checked.**
+
 ## 5. Web app (`frontend/`)
 
 - [ ] `APP_ORIGIN` is the one public `https://` address (Compose sets the local one). It decides
@@ -158,9 +166,13 @@ For a short demo from your own machine, `docker-compose.demo.yml` and [DEMO_TUNN
       `SECRET_KEY` or provider keys.
 - [ ] **One web server process only**: the shared token refresh lives in its memory. Not suitable
       for serverless hosting as it is.
-- [ ] With an https `APP_ORIGIN`, pages send `Strict-Transport-Security: max-age=31536000` (no
-      subdomains, no preload). A browser then refuses plain http for that host for a year, so keep
-      https working. The proxy in front should redirect http to https: the app does not.
+- [ ] With an https `APP_ORIGIN`, pages send `Strict-Transport-Security` (no subdomains, no
+      preload) for `HSTS_MAX_AGE_SECONDS`, **300 seconds (5 minutes) when unset**. A browser that
+      has seen it refuses plain http for that host for that long and cannot be told to forget it
+      sooner, so a new deployment starts short: if https turns out broken, the lock-out ends in
+      minutes. After https has worked for a while, **including a certificate renewal**, raise it
+      (31536000, one year, is the most allowed). `0` makes browsers forget the rule. The proxy in
+      front should redirect http to https: the app does not.
 - [ ] **Behind a reverse proxy**, set `PROXY_SHARED_SECRET` (the same random value for the API and
       the web app, for example `python -c "import secrets; print(secrets.token_urlsafe(32))"`)
       and `TRUSTED_PROXY_COUNT` (web only). Without them all web users share the web server's

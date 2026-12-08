@@ -3,14 +3,17 @@
 // It does no authentication: the `/api` routes do.
 import { type NextRequest, NextResponse } from "next/server";
 
-import { usesSecureCookies } from "@/lib/server/config";
+import { hstsMaxAgeSeconds, usesSecureCookies } from "@/lib/server/config";
 
 /**
- * Tells a browser to use only https for this host for a year, even if someone types or links the
- * http address. A browser remembers it, so it cannot be taken back quickly. Not for subdomains:
+ * Tells a browser to use only https for this host, even if someone types or links the http
+ * address, for the time set by HSTS_MAX_AGE_SECONDS (5 minutes unless set). A browser remembers
+ * it, so it cannot be taken back quickly: that is why the default is short. Not for subdomains:
  * they may belong to others, as on a hosting provider's shared domain.
  */
-export const HSTS = "max-age=31536000";
+export function hstsHeader(): string {
+  return `max-age=${hstsMaxAgeSeconds()}`;
+}
 
 /**
  * Which scripts and other things a page may load. A script runs only if it carries this request's
@@ -46,7 +49,7 @@ export function proxy(request: NextRequest): NextResponse {
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy); // what the browser enforces
   // Here and not in next.config.ts, whose headers are fixed when the app is built.
-  if (secure) response.headers.set("Strict-Transport-Security", HSTS);
+  if (secure) response.headers.set("Strict-Transport-Security", hstsHeader());
   return response;
 }
 

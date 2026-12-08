@@ -17,7 +17,7 @@ and a written explanation. The CV is processed locally and **never reaches a hos
 
 This is a portfolio project, built phase by phase with tests alongside each feature. Phases 1 to 6
 are done (API, auth, ingestion, extraction, CV, embeddings, matching, application tracking and the
-web dashboard); hardening and deployment are next ([what is not built](#what-is-not-built)).
+web dashboard); hardening is mostly done and a production stack is written but not deployed ([what is not built](#what-is-not-built)).
 
 ![A 20-second screen recording of the dashboard with invented data: signing in, the ranked matches, one score explained, and the applications board](docs/demo/demo.gif)
 
@@ -346,8 +346,11 @@ backups outside the repository ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), "Backu
   a user session, so it is deferred.
 - **Sending email.** Drafts are templates you edit and send from your own mail program. The board
   has no drag-and-drop: a card moves through a menu.
-- **Deployment.** Docker Compose only; no hosted demo (Phase 7). A temporary tunnel demo from your own
-  machine is described in [docs/DEMO_TUNNEL.md](docs/DEMO_TUNNEL.md).
+- **Deployment.** Nothing is deployed and there is no hosted demo. A production stack for one Linux
+  server (Caddy, encrypted backups, a runbook) is written in
+  [docs/PRODUCTION_SERVER.md](docs/PRODUCTION_SERVER.md) but was only tried on a development
+  machine: no real certificate was issued and the Arm image was not built. A temporary tunnel demo
+  from your own machine is described in [docs/DEMO_TUNNEL.md](docs/DEMO_TUNNEL.md).
 - **A better ranking.** The matching evaluation failed; improving it needs a new scorer version and
   a new protocol.
 
