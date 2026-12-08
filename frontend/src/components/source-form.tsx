@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
+import { Icon } from "@/components/ui/icon";
+import { button, card, field } from "@/components/ui/styles";
 import { callOurApi } from "@/lib/browser-api";
 import { messageFor } from "@/lib/messages";
 import {
@@ -12,8 +14,6 @@ import {
   MAX_URL_CHARS,
   type Source,
 } from "@/lib/sources";
-
-const FIELD = "mt-1 block w-full rounded border border-slate-400 px-2 py-1";
 
 function addProblem(code: string | null): string {
   if (code === "conflict") return "You already have a feed with this address.";
@@ -51,39 +51,36 @@ export function SourceForm({ onAdded }: { onAdded: (source: Source) => void }) {
   }
 
   return (
-    <form method="post" onSubmit={submit} noValidate className="space-y-3">
+    <form method="post" onSubmit={submit} noValidate className={`${card} space-y-4 p-6`}>
       <h2 className="text-lg font-semibold">Add an RSS feed</h2>
-      <label className="block text-sm">
+      <label className="block text-sm font-medium">
         Name
         <input
-          className={FIELD}
+          className={field}
           maxLength={MAX_NAME_CHARS}
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
       </label>
-      <label className="block text-sm">
+      <label className="block text-sm font-medium">
         Feed address
         <input
           type="url"
           inputMode="url"
           placeholder="https://example.com/jobs.rss"
-          className={FIELD}
+          className={field}
           maxLength={MAX_URL_CHARS}
           value={url}
           onChange={(event) => setUrl(event.target.value)}
         />
       </label>
       {problem && (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">
           {problem}
         </p>
       )}
-      <button
-        type="submit"
-        disabled={busy}
-        className="rounded bg-slate-900 px-3 py-1.5 text-white disabled:opacity-60"
-      >
+      <button type="submit" disabled={busy} className={button.primary}>
+        <Icon name="plus" />
         Add feed
       </button>
     </form>

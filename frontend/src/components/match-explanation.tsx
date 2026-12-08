@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useId, useState } from "react";
 
-import { Icon } from "@/components/ui/icon";
+import { Chevron } from "@/components/ui/icon";
+import { toggle } from "@/components/ui/styles";
 import { callOurApi } from "@/lib/browser-api";
 import { describeFilter, describeParts, type MatchDetail, type Reasons } from "@/lib/matches/explain";
 import { messageFor } from "@/lib/messages";
@@ -75,13 +76,13 @@ export function WhyThisScore({ jobId }: { jobId: string }): ReactNode {
     <div className="mt-3">
       <button
         type="button"
-        className="inline-flex min-h-8 items-center gap-1 text-sm font-semibold text-orange-800 hover:text-orange-950"
+        className={toggle}
         aria-expanded={open}
         aria-controls={panel}
         onClick={() => setOpen(!open)}
       >
         Why this score?
-        <Icon name="chevronDown" className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+        <Chevron open={open} />
       </button>
       <div id={panel} className="text-sm">
         {open && (

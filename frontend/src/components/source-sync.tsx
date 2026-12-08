@@ -4,6 +4,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { Icon } from "@/components/ui/icon";
+import { button } from "@/components/ui/styles";
 import { callOurApi } from "@/lib/browser-api";
 import { messageFor } from "@/lib/messages";
 import type { Source } from "@/lib/sources";
@@ -84,11 +86,15 @@ export function SourceSync({
   const busy = state.step === "asking" || state.step === "waiting";
   return (
     <>
-      <button type="button" className="underline disabled:opacity-60" disabled={busy} onClick={sync}>
+      <button type="button" className={button.secondary} disabled={busy} onClick={sync}>
+        <Icon name="refresh" className={`size-4 ${busy ? "animate-spin" : ""}`} />
         Sync now
       </button>
       {/* Always there, so that a screen reader hears it change; it takes no room while empty. */}
-      <span role="status" className={state.step === "idle" ? "sr-only" : "basis-full text-sm"}>
+      <span
+        role="status"
+        className={state.step === "idle" ? "sr-only" : "order-last basis-full text-sm text-muted"}
+      >
         {busy && "Syncing…"}
         {state.step === "done" && (
           <>
@@ -96,7 +102,7 @@ export function SourceSync({
             {state.again && (
               <button
                 type="button"
-                className="underline"
+                className="font-semibold text-orange-800 underline underline-offset-2"
                 onClick={() => setState({ step: "waiting", before: state.again!, round: 1 })}
               >
                 Check again

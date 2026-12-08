@@ -6,7 +6,7 @@ import { CompanyAvatar } from "@/components/ui/company-avatar";
 import { Icon } from "@/components/ui/icon";
 import { Pill } from "@/components/ui/pill";
 import { ScoreRing } from "@/components/ui/score-ring";
-import { card } from "@/components/ui/styles";
+import { liftCard } from "@/components/ui/styles";
 import { type Match, postedDate, REMOTE, salary, SENIORITY, warnings } from "@/lib/matches/format";
 
 /** Skills the CV has get a tick and a green fill; missing ones say so in words, not by colour. */
@@ -19,7 +19,9 @@ function Skills({ stack, missing }: { stack: string[]; missing: string[] }) {
         <li
           key={`${index}-${name}`}
           className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-0.5 break-all ${
-            lacking.has(name) ? "bg-sand text-stone-700" : "bg-emerald-50 font-medium text-emerald-800"
+            lacking.has(name)
+              ? "bg-sand text-stone-700"
+              : "bg-emerald-50 font-medium text-emerald-800"
           }`}
         >
           {!lacking.has(name) && <Icon name="check" className="size-3.5" />}
@@ -31,7 +33,7 @@ function Skills({ stack, missing }: { stack: string[]; missing: string[] }) {
   );
 }
 
-/** Remote policy, seniority and salary as coloured pills; nothing for what the post does not say. */
+/** Remote policy, seniority and salary as coloured pills; nothing for what the post omits. */
 function Facts({ job }: { job: Match["job"] }) {
   const pay = salary(job);
   if (!job.remote_policy && !job.seniority && !pay) return null;
@@ -68,7 +70,12 @@ function AtAGlance({ match }: { match: Match }) {
               {have} of {stack.length}
             </b>
           </p>
-          <svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" className="mt-1.5 h-2 w-full">
+          <svg
+            viewBox="0 0 100 6"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            className="mt-1.5 h-2 w-full"
+          >
             <rect width="100" height="6" rx="3" className="fill-orange-100" />
             <rect width={share} height="6" rx="3" className="fill-orange-500" />
           </svg>
@@ -110,7 +117,9 @@ export function MatchCard({
         <CompanyAvatar name={job.company} size={featured ? "lg" : "md"} />
         <div className="min-w-0 flex-1">
           <h2
-            className={`font-semibold tracking-tight break-words ${featured ? "text-xl" : "text-lg leading-snug"}`}
+            className={`font-semibold tracking-tight break-words ${
+              featured ? "text-xl" : "text-lg leading-snug"
+            }`}
           >
             {title}
           </h2>
@@ -135,9 +144,7 @@ export function MatchCard({
   );
 
   return (
-    <article
-      className={`${card} flex h-full flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-lift`}
-    >
+    <article className={liftCard}>
       {featured ? (
         <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
           {body}

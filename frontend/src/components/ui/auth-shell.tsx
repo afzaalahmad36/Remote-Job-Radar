@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Brand } from "./brand";
 import { card } from "./styles";
 
-/** The frame of the signed-out pages: the brand, then one card with a title, a line and the form. */
+/** The frame of signed-out pages: the brand, then one card with a title, a line and the form. */
 export function AuthShell({
   title,
   intro,

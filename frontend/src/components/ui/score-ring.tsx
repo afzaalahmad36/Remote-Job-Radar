@@ -19,7 +19,14 @@ export function ScoreRing({ score, label = "match" }: { score: number; label?: s
     <p className="flex shrink-0 flex-col items-center">
       <span className="relative grid size-14 place-items-center">
         <svg viewBox="0 0 48 48" aria-hidden="true" className="absolute inset-0 size-14 -rotate-90">
-          <circle cx="24" cy="24" r={RADIUS} fill="none" strokeWidth="4" className="stroke-stone-100" />
+          <circle
+            cx="24"
+            cy="24"
+            r={RADIUS}
+            fill="none"
+            strokeWidth="4"
+            className="stroke-stone-100"
+          />
           <circle
             cx="24"
             cy="24"

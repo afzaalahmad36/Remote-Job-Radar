@@ -22,7 +22,10 @@ export function CompanyAvatar({ name, size = "md" }: { name: string | null; size
   const box = size === "lg" ? "size-14 rounded-2xl text-xl" : "size-12 rounded-xl text-lg";
   const tone = name ? toneFor(name) : "bg-sand text-muted";
   return (
-    <span aria-hidden="true" className={`grid shrink-0 place-items-center font-bold ${box} ${tone}`}>
+    <span
+      aria-hidden="true"
+      className={`grid shrink-0 place-items-center font-bold ${box} ${tone}`}
+    >
       {letter}
     </span>
   );

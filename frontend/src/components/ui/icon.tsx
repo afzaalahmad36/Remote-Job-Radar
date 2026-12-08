@@ -67,6 +67,12 @@ const SHAPES = {
 
 export type IconName = keyof typeof SHAPES;
 
+/** A chevron that turns over when what it opens is open. */
+export function Chevron({ open }: { open: boolean }) {
+  const turned = open ? "rotate-180" : "";
+  return <Icon name="chevronDown" className={`size-4 transition-transform ${turned}`} />;
+}
+
 export function Icon({ name, className = "size-4" }: { name: IconName; className?: string }) {
   return (
     <svg
