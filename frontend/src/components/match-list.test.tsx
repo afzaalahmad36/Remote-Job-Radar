@@ -74,11 +74,16 @@ describe("MatchList", () => {
     const card = within(await screen.findByRole("article"));
     expect(card.getByRole("heading").textContent).toBe("Backend Engineer");
     expect(card.getByText("75")).toBeDefined();
-    expect(
-      card.getByText(
-        "Example Co · Remote · Senior · USD 90,000–120,000 per year · Posted 5 Nov 2026",
-      ),
-    ).toBeDefined();
+    // The facts are separate pieces now: the company under the title, pills, the date below.
+    for (const fact of [
+      "Example Co",
+      "Remote",
+      "Senior",
+      "USD 90,000–120,000 per year",
+      "Posted 5 Nov 2026",
+    ]) {
+      expect(card.getByText(fact)).toBeDefined();
+    }
     expect(card.getByRole("list", { name: "Warnings" }).textContent).toBe(
       "Limited information: skills only",
     );

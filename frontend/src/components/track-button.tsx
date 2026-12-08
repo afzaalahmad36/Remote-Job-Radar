@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { Icon } from "@/components/ui/icon";
+import { Pill, STATUS_TONE } from "@/components/ui/pill";
+import { button, textLink } from "@/components/ui/styles";
 import { applicationAddress, type ApplicationStatus, STATUS_LABEL } from "@/lib/applications";
 import { callOurApi } from "@/lib/browser-api";
 import { messageFor } from "@/lib/messages";
@@ -41,32 +44,39 @@ export function TrackButton({ jobId, title, applicationId, status }: Props) {
   }
 
   return (
-    <p className="mt-3 flex flex-wrap items-center gap-3">
+    <span className="inline-flex flex-wrap items-center gap-2">
       {tracked ? (
-        <Link className="underline" href={applicationAddress(tracked.id)}>
-          Tracked: {STATUS_LABEL[tracked.status]}
-          <span className="sr-only"> ({title})</span>
+        // The whole pill is the link, so it is big enough to tap.
+        <Link
+          className="inline-flex min-h-9 items-center rounded-full hover:opacity-80"
+          href={applicationAddress(tracked.id)}
+        >
+          <Pill tone={STATUS_TONE[tracked.status]}>
+            Tracked: {STATUS_LABEL[tracked.status]}
+            <span className="sr-only"> ({title})</span>
+          </Pill>
         </Link>
       ) : elsewhere ? (
-        <Link className="underline" href="/applications">
+        <Link className={`${textLink} text-sm`} href="/applications">
           You already track this job
         </Link>
       ) : (
         <button
           type="button"
           aria-label={`Track ${title}`}
-          className="rounded border border-slate-500 px-3 py-1 disabled:opacity-60"
+          className={button.secondary}
           disabled={busy}
           onClick={track}
         >
+          <Icon name="plus" />
           Track
         </button>
       )}
       {problem && (
-        <span role="alert" className="text-red-700">
+        <span role="alert" className="text-sm text-rose-800">
           {problem}
         </span>
       )}
-    </p>
+    </span>
   );
 }

@@ -70,7 +70,7 @@ function Updating({ scoring, onChange }: { scoring: Scoring; onChange: () => voi
       {GAVE_UP[stopped.why]}{" "}
       <button
         type="button"
-        className="underline"
+        className="font-semibold underline underline-offset-2"
         onClick={() => {
           setRound((n) => n + 1);
           onChange();
@@ -101,7 +101,12 @@ function Failed({ onChange }: { onChange: () => void }) {
     <div role="alert">
       <p>
         Scoring failed. Any scores below are from before.{" "}
-        <button type="button" className="underline" disabled={busy} onClick={rescore}>
+        <button
+          type="button"
+          className="font-semibold underline underline-offset-2"
+          disabled={busy}
+          onClick={rescore}
+        >
           Try again
         </button>
       </p>
@@ -114,14 +119,14 @@ function Failed({ onChange }: { onChange: () => void }) {
 export function ScoringStatus({ scoring, onChange }: { scoring: Scoring; onChange: () => void }) {
   if (scoring.state === "failed") {
     return (
-      <div className="mb-4 rounded border border-amber-300 bg-amber-50 px-3 py-2">
+      <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
         <Failed onChange={onChange} />
       </div>
     );
   }
   if (!waiting(scoring.state)) return null;
   return (
-    <div className="mb-4 rounded border border-slate-300 bg-slate-50 px-3 py-2">
+    <div className="mb-5 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sky-900">
       <Updating scoring={scoring} onChange={onChange} />
     </div>
   );
