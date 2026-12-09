@@ -71,6 +71,14 @@ jobs:
       - name: Tests (pytest)
         run: uv run pytest -q --cov=app
 
+      # CLAUDE.md, section 9: at least 80% line coverage on these three packages. It reads the
+      # data the step above wrote, so it runs no test again.
+      - name: Coverage floors (services, matching, llm)
+        run: |
+          uv run coverage report --include="app/services/*" --fail-under=80
+          uv run coverage report --include="app/matching/*" --fail-under=80
+          uv run coverage report --include="app/llm/*" --fail-under=80
+
   # Builds the image (no push) so a broken Dockerfile or an out-of-date uv.lock fails the PR.
   docker-build:
     runs-on: ubuntu-latest

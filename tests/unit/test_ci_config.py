@@ -33,3 +33,16 @@ def test_ci_has_no_redis_service_because_tests_never_use_one(jobs: dict[str, Any
     services = jobs["quality"].get("services", {})
 
     assert set(services) == {"postgres"}
+
+
+def test_coverage_of_the_three_core_packages_is_held_at_80_percent(jobs: dict[str, Any]) -> None:
+    """CLAUDE.md asks for 80% on services, matching and llm; this step is what enforces it."""
+    names = [step.get("name", "") for step in jobs["quality"]["steps"]]
+    floors = next(s for s in jobs["quality"]["steps"] if s.get("name", "").startswith("Coverage"))
+    lines = [line.strip() for line in floors["run"].splitlines() if line.strip()]
+
+    assert names.index(floors["name"]) == names.index("Tests (pytest)") + 1  # reads its data
+    assert lines == [
+        f'uv run coverage report --include="app/{package}/*" --fail-under=80'
+        for package in ("services", "matching", "llm")
+    ]
