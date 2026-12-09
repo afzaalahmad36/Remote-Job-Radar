@@ -67,11 +67,17 @@ describe("JobList", () => {
     render(<JobList filters={NO_FILTERS} />);
 
     const card = within(await screen.findByRole("article"));
-    expect(
-      card.getByText(
-        "Example Co · Remote · Senior · USD from 90,000 · Posted 5 Nov 2026 · From Example feed",
-      ),
-    ).toBeDefined();
+    // The facts are separate pieces now: company and feed under the title, pills, the date below.
+    for (const fact of [
+      "Example Co",
+      "From Example feed",
+      "Remote",
+      "Senior",
+      "USD from 90,000",
+      "Posted 5 Nov 2026",
+    ]) {
+      expect(card.getByText(fact)).toBeDefined();
+    }
     expect(card.getByText("Details extracted")).toBeDefined();
     expect(card.getByRole("link").getAttribute("href")).toBe("https://example.com/apply");
     expect(card.queryByRole("button", { name: "Try again" })).toBeNull();

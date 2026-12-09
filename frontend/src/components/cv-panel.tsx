@@ -8,6 +8,9 @@ import { useEffect, useState } from "react";
 
 import { type Cv, CvUpload } from "@/components/cv-upload";
 import { SkillsEditor } from "@/components/skills-editor";
+import { Chevron, Icon } from "@/components/ui/icon";
+import { LoadProblem } from "@/components/ui/states";
+import { button, card, textLink } from "@/components/ui/styles";
 import { callOurApi } from "@/lib/browser-api";
 import { postedDate } from "@/lib/matches/format";
 import { messageFor } from "@/lib/messages";
@@ -23,14 +26,29 @@ function StoredCv({ cv }: { cv: Cv }) {
     `saved ${postedDate(cv.updated_at)}`,
   ].filter(Boolean);
   return (
-    <section aria-labelledby="stored">
-      <h2 id="stored" className="text-lg font-semibold">
-        Stored CV
-      </h2>
-      <p>{facts.join(" · ")}</p>
-      <details className="mt-2">
-        <summary className="cursor-pointer underline">What we stored</summary>
-        <p className="mt-2 text-sm text-slate-700">
+    <section aria-labelledby="stored" className={`${card} p-6`}>
+      <div className="flex items-center gap-4">
+        <span
+          aria-hidden="true"
+          className="grid size-12 shrink-0 place-items-center rounded-2xl bg-orange-50 text-orange-700"
+        >
+          <Icon name="file" className="size-6" />
+        </span>
+        <div>
+          <h2 id="stored" className="text-lg font-semibold">
+            Stored CV
+          </h2>
+          <p className="text-sm text-muted">{facts.join(" · ")}</p>
+        </div>
+      </div>
+      <details className="group mt-4">
+        <summary className="inline-flex min-h-8 cursor-pointer list-none items-center [&::-webkit-details-marker]:hidden gap-1 text-sm font-semibold text-orange-800 hover:text-orange-950">
+          What we stored
+          <span className="transition-transform group-open:rotate-180">
+            <Chevron open={false} />
+          </span>
+        </summary>
+        <p className="mt-2 text-sm text-muted">
           Only the text is kept, not your file. Email addresses, phone numbers and links were hidden
           before saving. Names stay.
         </p>
@@ -39,7 +57,7 @@ function StoredCv({ cv }: { cv: Cv }) {
           role="region"
           aria-label="Stored CV text"
           tabIndex={0}
-          className="mt-2 max-h-96 overflow-auto rounded border border-slate-300 p-3 font-sans text-sm break-words whitespace-pre-wrap"
+          className="mt-3 max-h-96 overflow-auto rounded-xl bg-canvas p-4 font-sans text-sm break-words whitespace-pre-wrap text-stone-700"
         >
           {cv.text}
         </pre>
@@ -68,23 +86,36 @@ function DeleteCv({ onDeleted }: { onDeleted: () => void }) {
   return (
     <div>
       {!confirming ? (
-        <button type="button" className="text-red-700 underline" onClick={() => setConfirming(true)}>
+        <button
+          type="button"
+          className={`${button.quiet} text-rose-700 hover:bg-rose-50 hover:text-rose-800`}
+          onClick={() => setConfirming(true)}
+        >
           Delete CV
         </button>
       ) : (
-        <div role="alert" className="rounded bg-amber-100 px-3 py-2">
+        <div role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-amber-950">
           <p>Delete your CV and the scores made from it? This cannot be undone.</p>
-          <p className="mt-2 flex gap-4">
-            <button type="button" className="underline" disabled={busy} onClick={remove}>
+          <p className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={`${button.primary} bg-rose-700 hover:bg-rose-800`}
+              disabled={busy}
+              onClick={remove}
+            >
               Yes, delete it
             </button>
-            <button type="button" className="underline" onClick={() => setConfirming(false)}>
+            <button type="button" className={button.secondary} onClick={() => setConfirming(false)}>
               Keep it
             </button>
           </p>
         </div>
       )}
-      {problem && <p role="alert">{problem}</p>}
+      {problem && (
+        <p role="alert" className="mt-2 text-sm text-rose-800">
+          {problem}
+        </p>
+      )}
     </div>
   );
 }
@@ -109,22 +140,16 @@ export function CvPanel() {
     return () => controller.abort();
   }, [router, attempt]);
 
-  if (!state) return <p role="status">Loading…</p>;
+  if (!state) return <p role="status" className="text-muted">Loading…</p>;
   if ("problem" in state) {
     return (
-      <>
-        <p role="alert">{state.problem}</p>
-        <button
-          type="button"
-          className="mt-3 underline"
-          onClick={() => {
-            setState(null);
-            setAttempt((n) => n + 1);
-          }}
-        >
-          Try again
-        </button>
-      </>
+      <LoadProblem
+        problem={state.problem}
+        onRetry={() => {
+          setState(null);
+          setAttempt((n) => n + 1);
+        }}
+      />
     );
   }
 
@@ -132,15 +157,15 @@ export function CvPanel() {
   return (
     <div className="space-y-6">
       {notice === "saved" && (
-        <p role="status" className="rounded bg-green-100 px-3 py-2">
+        <p role="status" className="rounded-2xl bg-emerald-50 px-4 py-3 text-emerald-900">
           CV saved. Your jobs are being scored.{" "}
-          <Link className="underline" href="/">
+          <Link className={textLink} href="/">
             See your matches
           </Link>
         </p>
       )}
       {notice === "deleted" && (
-        <p role="status" className="rounded bg-green-100 px-3 py-2">
+        <p role="status" className="rounded-2xl bg-emerald-50 px-4 py-3 text-emerald-900">
           Your CV and its scores were deleted.
         </p>
       )}

@@ -3,6 +3,7 @@
 // A choice of one of the user's feeds, inside a filter form.
 import { useEffect, useState } from "react";
 
+import { field } from "@/components/ui/styles";
 import type { components } from "@/lib/api/schema";
 import { callOurApi } from "@/lib/browser-api";
 
@@ -25,14 +26,14 @@ export function SourceSelect({ defaultValue }: { defaultValue?: string }) {
   // Until the feeds are known, a chosen one is still sent with the form.
   const chosenIsListed = sources.some((source) => source.id === defaultValue);
   return (
-    <label className="block text-sm">
+    <label className="block text-sm font-medium">
       Source
       <select
         // A new key once the feeds arrive, so that `defaultValue` applies to them.
         key={sources.length}
         name="source"
         defaultValue={defaultValue ?? ""}
-        className="mt-1 block max-w-56 rounded border border-slate-400 px-2 py-1"
+        className={`${field} max-w-56`}
       >
         <option value="">All sources</option>
         {defaultValue && !chosenIsListed && <option value={defaultValue}>Chosen source</option>}

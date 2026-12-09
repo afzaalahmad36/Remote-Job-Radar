@@ -4,6 +4,8 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 
+import { LoadProblem } from "@/components/ui/states";
+import { button, card, field } from "@/components/ui/styles";
 import { callOurApi } from "@/lib/browser-api";
 import { REMOTE, SENIORITY } from "@/lib/matches/format";
 import { messageFor } from "@/lib/messages";
@@ -16,7 +18,6 @@ import {
   toForm,
 } from "@/lib/preferences";
 
-const FIELD = "mt-1 block rounded border border-slate-400 px-2 py-1";
 const INVALID = "The preferences could not be saved. Check the values.";
 
 function Choices<T extends string>({
@@ -31,14 +32,22 @@ function Choices<T extends string>({
   onChange: (next: T[]) => void;
 }) {
   return (
-    <fieldset>
-      <legend className="font-semibold">{legend}</legend>
-      <p className="text-sm text-slate-700">None ticked means any.</p>
-      <div className="mt-1 flex flex-wrap gap-4">
+    <fieldset className={`${card} p-6`}>
+      <legend className="sr-only">{legend}</legend>
+      {/* The legend stays for screen readers; this is the same words, laid out as a heading. */}
+      <p aria-hidden="true" className="text-lg font-semibold">
+        {legend}
+      </p>
+      <p className="text-sm text-muted">None ticked means any.</p>
+      <div className="mt-4 flex flex-wrap gap-2">
         {(Object.keys(labels) as T[]).map((value) => (
-          <label key={value} className="flex items-center gap-1">
+          <label
+            key={value}
+            className="flex min-h-9 cursor-pointer items-center gap-2 rounded-full border border-line bg-white px-3.5 text-sm font-medium transition-colors hover:bg-sand has-[:checked]:border-orange-300 has-[:checked]:bg-orange-50 has-[:checked]:text-orange-900"
+          >
             <input
               type="checkbox"
+              className="size-4 accent-orange-700"
               checked={chosen.includes(value)}
               onChange={(event) =>
                 onChange(
@@ -90,7 +99,7 @@ function Form({ initial }: { initial: Preferences }) {
   }
 
   return (
-    <form method="post" onSubmit={submit} noValidate className="space-y-6">
+    <form method="post" onSubmit={submit} noValidate className="space-y-5">
       <Choices
         legend="Level"
         labels={SENIORITY}
@@ -103,35 +112,36 @@ function Form({ initial }: { initial: Preferences }) {
         chosen={values.remote}
         onChange={(remote) => change({ remote })}
       />
-      <fieldset>
-        <legend className="font-semibold">Minimum salary</legend>
-        <p className="text-sm text-slate-700">
-          Fill in all three or none. Currencies are never converted.
+      <fieldset className={`${card} p-6`}>
+        <legend className="sr-only">Minimum salary</legend>
+        <p aria-hidden="true" className="text-lg font-semibold">
+          Minimum salary
         </p>
-        <div className="mt-1 flex flex-wrap gap-3">
-          <label className="block text-sm">
+        <p className="text-sm text-muted">Fill in all three or none. Currencies are never converted.</p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <label className="block text-sm font-medium">
             Amount
             <input
               inputMode="numeric"
-              className={`${FIELD} w-32`}
+              className={`${field} w-36`}
               value={values.salary}
               onChange={(event) => change({ salary: event.target.value })}
             />
           </label>
-          <label className="block text-sm">
+          <label className="block text-sm font-medium">
             Currency
             <input
               maxLength={3}
               placeholder="USD"
-              className={`${FIELD} w-20 uppercase`}
+              className={`${field} w-24 uppercase`}
               value={values.currency}
               onChange={(event) => change({ currency: event.target.value })}
             />
           </label>
-          <label className="block text-sm">
+          <label className="block text-sm font-medium">
             Period
             <select
-              className={FIELD}
+              className={`${field} w-40`}
               value={values.period}
               onChange={(event) => change({ period: event.target.value as FormValues["period"] })}
             >
@@ -145,11 +155,11 @@ function Form({ initial }: { initial: Preferences }) {
           </label>
         </div>
       </fieldset>
-      <div>
-        <label className="block font-semibold" htmlFor="notes">
+      <div className={`${card} p-6`}>
+        <label className="block text-lg font-semibold" htmlFor="notes">
           Notes
         </label>
-        <p id="notes-help" className="text-sm text-slate-700">
+        <p id="notes-help" className="text-sm text-muted">
           For you only: they do not affect scores. Email addresses, phone numbers and links are
           hidden before saving.
         </p>
@@ -158,27 +168,29 @@ function Form({ initial }: { initial: Preferences }) {
           aria-describedby="notes-help"
           rows={4}
           maxLength={MAX_NOTES_CHARS}
-          className={`${FIELD} w-full`}
+          className={`${field} mt-3`}
           value={values.notes}
           onChange={(event) => change({ notes: event.target.value })}
         />
-        <p className="text-sm text-slate-600">
+        <p className="mt-1 text-sm text-muted">
           {values.notes.length} of {MAX_NOTES_CHARS.toLocaleString("en-US")} characters
         </p>
       </div>
       {problem && (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">
           {problem}
         </p>
       )}
-      {saved && <p role="status">Preferences saved. Your jobs are being scored again.</p>}
-      <button
-        type="submit"
-        disabled={busy}
-        className="rounded bg-slate-900 px-3 py-1.5 text-white disabled:opacity-60"
-      >
-        Save preferences
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={busy} className={button.primary}>
+          Save preferences
+        </button>
+        {saved && (
+          <p role="status" className="text-sm text-emerald-800">
+            Preferences saved. Your jobs are being scored again.
+          </p>
+        )}
+      </div>
     </form>
   );
 }
@@ -201,23 +213,17 @@ export function PreferencesForm() {
     return () => controller.abort();
   }, [router, attempt]);
 
-  if (!state) return <p role="status">Loading…</p>;
+  if (!state) return <p role="status" className="text-muted">Loading…</p>;
   // No form without the stored values: saving an empty one would erase them.
   if ("problem" in state) {
     return (
-      <>
-        <p role="alert">{state.problem}</p>
-        <button
-          type="button"
-          className="mt-3 underline"
-          onClick={() => {
-            setState(null);
-            setAttempt((n) => n + 1);
-          }}
-        >
-          Try again
-        </button>
-      </>
+      <LoadProblem
+        problem={state.problem}
+        onRetry={() => {
+          setState(null);
+          setAttempt((n) => n + 1);
+        }}
+      />
     );
   }
   return <Form initial={state.saved} />;

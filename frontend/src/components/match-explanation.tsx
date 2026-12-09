@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useId, useState } from "react";
 
+import { Chevron } from "@/components/ui/icon";
+import { toggle } from "@/components/ui/styles";
 import { callOurApi } from "@/lib/browser-api";
 import { describeFilter, describeParts, type MatchDetail, type Reasons } from "@/lib/matches/explain";
 import { messageFor } from "@/lib/messages";
@@ -13,8 +15,8 @@ function Section({ title, lines }: { title: string; lines: string[] }) {
   if (lines.length === 0) return null;
   return (
     <>
-      <h3 className="mt-3 font-semibold">{title}</h3>
-      <ul className="mt-1 list-disc pl-5">
+      <h3 className="mt-4 font-semibold first:mt-0">{title}</h3>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted marker:text-orange-400">
         {lines.map((line, index) => (
           <li key={`${index}-${line}`} className="break-words">
             {line}
@@ -74,15 +76,20 @@ export function WhyThisScore({ jobId }: { jobId: string }): ReactNode {
     <div className="mt-3">
       <button
         type="button"
-        className="underline"
+        className={toggle}
         aria-expanded={open}
         aria-controls={panel}
         onClick={() => setOpen(!open)}
       >
         Why this score?
+        <Chevron open={open} />
       </button>
       <div id={panel} className="text-sm">
-        {open && <Loaded jobId={jobId} />}
+        {open && (
+          <div className="mt-2 rounded-xl bg-canvas p-4">
+            <Loaded jobId={jobId} />
+          </div>
+        )}
       </div>
     </div>
   );

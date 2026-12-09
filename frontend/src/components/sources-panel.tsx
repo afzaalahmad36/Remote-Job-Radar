@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { SourceCard } from "@/components/source-card";
 import { SourceForm } from "@/components/source-form";
+import { EmptyBox, LoadProblem } from "@/components/ui/states";
 import type { components } from "@/lib/api/schema";
 import { callOurApi } from "@/lib/browser-api";
 import { messageFor } from "@/lib/messages";
@@ -48,47 +49,46 @@ export function SourcesPanel() {
     [update],
   );
 
-  if (!state) return <p role="status">Loading…</p>;
+  if (!state) return <p role="status" className="text-muted">Loading…</p>;
   if ("problem" in state) {
     return (
-      <>
-        <p role="alert">{state.problem}</p>
-        <button
-          type="button"
-          className="mt-3 underline"
-          onClick={() => {
-            setState(null);
-            setAttempt((n) => n + 1);
-          }}
-        >
-          Try again
-        </button>
-      </>
+      <LoadProblem
+        problem={state.problem}
+        onRetry={() => {
+          setState(null);
+          setAttempt((n) => n + 1);
+        }}
+      />
     );
   }
 
   return (
-    <div className="space-y-8">
-      {state.sources.length === 0 ? (
-        <p>No feeds yet.</p>
-      ) : (
-        <ul className="space-y-4">
-          {state.sources.map((source) => (
-            <li key={source.id}>
-              <SourceCard
-                source={source}
-                onChange={replace}
-                onDeleted={(id) => update((sources) => sources.filter((s) => s.id !== id))}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      {state.total > state.sources.length && (
-        <p className="text-sm">
-          Showing {state.sources.length} of {state.total} feeds.
-        </p>
-      )}
+    // A wide screen puts the form beside the list; a phone stacks them.
+    <div className="grid items-start gap-8 lg:grid-cols-[1fr_22rem]">
+      <div className="space-y-4">
+        {state.sources.length === 0 ? (
+          <EmptyBox icon="feed">
+            <p>No feeds yet.</p>
+          </EmptyBox>
+        ) : (
+          <ul className="space-y-4">
+            {state.sources.map((source) => (
+              <li key={source.id}>
+                <SourceCard
+                  source={source}
+                  onChange={replace}
+                  onDeleted={(id) => update((sources) => sources.filter((s) => s.id !== id))}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        {state.total > state.sources.length && (
+          <p className="text-sm text-muted">
+            Showing {state.sources.length} of {state.total} feeds.
+          </p>
+        )}
+      </div>
       <SourceForm onAdded={(added) => update((sources) => [...sources, added])} />
     </div>
   );

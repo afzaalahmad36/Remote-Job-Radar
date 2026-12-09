@@ -7,6 +7,9 @@ import { useCallback, useEffect, useState } from "react";
 import { MatchCard } from "@/components/match-card";
 import { Pager } from "@/components/pager";
 import { ScoringStatus } from "@/components/scoring-status";
+import { Icon } from "@/components/ui/icon";
+import { CardSkeletons, EmptyBox, LoadProblem } from "@/components/ui/states";
+import { card, textLink } from "@/components/ui/styles";
 import { callOurApi } from "@/lib/browser-api";
 import { type Filters, filtersAddress, matchesPath, PAGE_SIZE } from "@/lib/matches/filters";
 import { embeddingsNotice, type MatchPage } from "@/lib/matches/format";
@@ -18,27 +21,66 @@ type State = { page: MatchPage } | { problem: string } | null; // null: still lo
 function Empty({ page, filters }: { page: MatchPage; filters: Filters }) {
   if (page.scoring.state === "no_cv") {
     return (
-      <p>
-        <Link className="underline" href="/cv">
-          Upload a CV
-        </Link>{" "}
-        to see matches.
-      </p>
+      <EmptyBox icon="file">
+        <p>
+          <Link className={textLink} href="/cv">
+            Upload a CV
+          </Link>{" "}
+          to see matches.
+        </p>
+      </EmptyBox>
     );
   }
   if (page.scoring.state === "pending" || page.scoring.state === "running") {
-    return <p>No scores to show yet.</p>;
+    return (
+      <EmptyBox icon="sparkle">
+        <p>No scores to show yet.</p>
+      </EmptyBox>
+    );
   }
   const narrowed = filters.min !== null || Boolean(filters.source) || filters.page > 1;
   return (
-    <p>
-      No matches to show. {!filters.all && "Jobs that fail your preferences are hidden. "}
-      {narrowed && (
-        <Link className="underline" href="/">
-          Clear the filters
-        </Link>
-      )}
-    </p>
+    <EmptyBox icon="search">
+      <p>
+        No matches to show. {!filters.all && "Jobs that fail your preferences are hidden. "}
+        {narrowed && (
+          <Link className={textLink} href="/">
+            Clear the filters
+          </Link>
+        )}
+      </p>
+    </EmptyBox>
+  );
+}
+
+/** Three facts from the answer itself, so they cost no extra request. */
+function Stats({ page }: { page: MatchPage }) {
+  const best = page.items[0]?.score; // the list is ranked by score
+  const tiles = [
+    { value: String(page.total), label: page.total === 1 ? "match" : "matches", status: true },
+    { value: best === undefined ? "–" : String(best), label: "best score", status: false },
+    {
+      value: page.scoring.embeddings_enabled ? "Skills + text" : "Skills only",
+      label: "what scores use",
+      status: false,
+    },
+  ];
+  return (
+    <div className="mb-6 grid grid-cols-3 gap-3">
+      {tiles.map(({ value, label, status }) => (
+        <p
+          key={label}
+          role={status ? "status" : undefined}
+          className={`${card} px-4 py-3`}
+        >
+          <b className="block text-lg leading-tight font-bold tracking-tight sm:text-2xl">
+            {value}
+          </b>{" "}
+          {/* The space keeps "20 matches" one phrase for screen readers and text search. */}
+          <span className="text-xs text-muted sm:text-sm">{label}</span>
+        </p>
+      ))}
+    </div>
   );
 }
 
@@ -64,22 +106,16 @@ export function MatchList({ filters }: { filters: Filters }) {
     return () => controller.abort();
   }, [path, router, attempt]);
 
-  if (!state) return <p role="status">Loading matches…</p>;
+  if (!state) return <CardSkeletons label="Loading matches…" />;
   if ("problem" in state) {
     return (
-      <>
-        <p role="alert">{state.problem}</p>
-        <button
-          type="button"
-          className="mt-3 underline"
-          onClick={() => {
-            setState(null);
-            reload();
-          }}
-        >
-          Try again
-        </button>
-      </>
+      <LoadProblem
+        problem={state.problem}
+        onRetry={() => {
+          setState(null);
+          reload();
+        }}
+      />
     );
   }
 
@@ -92,16 +128,26 @@ export function MatchList({ filters }: { filters: Filters }) {
         <Empty page={page} filters={filters} />
       ) : (
         <>
-          <p role="status" className="text-sm text-slate-600">
-            {page.total} {page.total === 1 ? "match" : "matches"}
-          </p>
-          {notice && <p className="mt-2 rounded bg-slate-200 px-3 py-2 text-sm">{notice}</p>}
-          <ul className="mt-3 space-y-4">
-            {page.items.map((match) => (
-              <li key={match.job.id}>
-                <MatchCard match={match} embeddingsEnabled={page.scoring.embeddings_enabled} />
-              </li>
-            ))}
+          <Stats page={page} />
+          {notice && (
+            <p className="mb-5 flex items-center gap-2 rounded-2xl bg-sand px-4 py-3 text-sm">
+              <Icon name="alert" />
+              {notice}
+            </p>
+          )}
+          <ul className="grid gap-5 md:grid-cols-2">
+            {page.items.map((match, index) => {
+              const featured = index === 0 && filters.page === 1;
+              return (
+                <li key={match.job.id} className={featured ? "md:col-span-2" : undefined}>
+                  <MatchCard
+                    match={match}
+                    embeddingsEnabled={page.scoring.embeddings_enabled}
+                    featured={featured}
+                  />
+                </li>
+              );
+            })}
           </ul>
         </>
       )}

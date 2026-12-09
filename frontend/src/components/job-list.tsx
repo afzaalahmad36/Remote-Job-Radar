@@ -7,6 +7,8 @@ import { type FormEvent, useEffect, useState } from "react";
 import { JobCard } from "@/components/job-card";
 import { Pager } from "@/components/pager";
 import { SourceSelect } from "@/components/source-select";
+import { CardSkeletons, EmptyBox, LoadProblem } from "@/components/ui/states";
+import { button, card, textLink } from "@/components/ui/styles";
 import type { components } from "@/lib/api/schema";
 import { callOurApi } from "@/lib/browser-api";
 import {
@@ -32,9 +34,9 @@ export function JobFilterForm({ filters }: { filters: JobFilters }) {
   }
 
   return (
-    <form onSubmit={apply} className="mt-4 flex flex-wrap items-end gap-4">
+    <form onSubmit={apply} className={`${card} flex flex-wrap items-end gap-4 p-4`}>
       <SourceSelect defaultValue={filters.source} />
-      <button type="submit" className="rounded bg-slate-900 px-3 py-1.5 text-sm text-white">
+      <button type="submit" className={`${button.primary} min-h-10`}>
         Apply
       </button>
     </form>
@@ -70,22 +72,16 @@ export function JobList({ filters }: { filters: JobFilters }) {
     return () => controller.abort();
   }, [path, router, attempt]);
 
-  if (!state) return <p role="status">Loading jobs…</p>;
+  if (!state) return <CardSkeletons label="Loading jobs…" />;
   if ("problem" in state) {
     return (
-      <>
-        <p role="alert">{state.problem}</p>
-        <button
-          type="button"
-          className="mt-3 underline"
-          onClick={() => {
-            setState(null);
-            setAttempt((n) => n + 1);
-          }}
-        >
-          Try again
-        </button>
-      </>
+      <LoadProblem
+        problem={state.problem}
+        onRetry={() => {
+          setState(null);
+          setAttempt((n) => n + 1);
+        }}
+      />
     );
   }
 
@@ -93,19 +89,21 @@ export function JobList({ filters }: { filters: JobFilters }) {
   return (
     <>
       {page.items.length === 0 ? (
-        <p>
-          No jobs to show.{" "}
-          <Link className="underline" href="/sources">
-            Add or sync a feed
-          </Link>
-          .
-        </p>
+        <EmptyBox icon="briefcase">
+          <p>
+            No jobs to show.{" "}
+            <Link className={textLink} href="/sources">
+              Add or sync a feed
+            </Link>
+            .
+          </p>
+        </EmptyBox>
       ) : (
         <>
-          <p role="status" className="text-sm text-slate-600">
+          <p role="status" className="mb-4 text-sm font-medium text-muted">
             {page.total} {page.total === 1 ? "job" : "jobs"}
           </p>
-          <ul className="mt-3 space-y-4">
+          <ul className="grid gap-5 md:grid-cols-2">
             {page.items.map((job) => (
               <li key={job.id}>
                 <JobCard job={job} sourceName={names.get(job.source_id)} />

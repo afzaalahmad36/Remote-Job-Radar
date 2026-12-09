@@ -1,1 +1,32 @@
 @import "tailwindcss";
+
+/* The warm look: a cream page, white cards, warm greys and one orange accent. Tailwind's own
+   palettes (orange, emerald, amber, sky, violet, rose) do the rest. Every text colour here passes
+   WCAG AA on both white and the cream background; `line` and `sand` are for borders and fills only. */
+@theme {
+  --color-canvas: #fbf8f4; /* page background */
+  --color-sand: #f5efe8; /* quiet fills: chips, hovered rows */
+  --color-line: #ece4da; /* borders */
+  --color-ink: #2b2118; /* text */
+  --color-muted: #6b5e53; /* secondary text */
+
+  --shadow-card: 0 1px 2px rgb(80 50 20 / 0.05), 0 6px 20px -8px rgb(80 50 20 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(80 50 20 / 0.05), 0 14px 30px -12px rgb(80 50 20 / 0.2);
+
+  /* System fonts only: nothing is downloaded. */
+  --font-sans:
+    Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial,
+    sans-serif;
+}
+
+@layer base {
+  body {
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* One visible focus ring for everything that can be reached with the keyboard. */
+  :focus-visible {
+    outline: 2px solid var(--color-orange-600);
+    outline-offset: 2px;
+  }
+}

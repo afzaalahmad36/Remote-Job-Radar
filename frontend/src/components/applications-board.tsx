@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { ApplicationCard } from "@/components/application-card";
+import { STATUS_TONE } from "@/components/ui/pill";
+import { CardSkeletons, EmptyBox, LoadProblem } from "@/components/ui/states";
+import { textLink } from "@/components/ui/styles";
 import {
   type ApplicationPage,
   BOARD_LIMIT,
@@ -18,6 +21,16 @@ import { callOurApi } from "@/lib/browser-api";
 import { messageFor } from "@/lib/messages";
 
 type State = { page: ApplicationPage } | { problem: string } | null; // null: still loading
+
+// The dot before each column's name, in its status colour.
+const DOT = {
+  stone: "bg-stone-400",
+  blue: "bg-sky-500",
+  violet: "bg-violet-500",
+  amber: "bg-amber-500",
+  green: "bg-emerald-500",
+  rose: "bg-rose-500",
+} as const;
 
 export function ApplicationsBoard() {
   const router = useRouter();
@@ -42,35 +55,31 @@ export function ApplicationsBoard() {
     return () => controller.abort();
   }, [router, attempt]);
 
-  if (!state) return <p role="status">Loading applications…</p>;
+  if (!state) return <CardSkeletons label="Loading applications…" count={3} />;
   if ("problem" in state) {
     return (
-      <>
-        <p role="alert">{state.problem}</p>
-        <button
-          type="button"
-          className="mt-3 underline"
-          onClick={() => {
-            setState(null);
-            reload();
-          }}
-        >
-          Try again
-        </button>
-      </>
+      <LoadProblem
+        problem={state.problem}
+        onRetry={() => {
+          setState(null);
+          reload();
+        }}
+      />
     );
   }
 
   const { page } = state;
   if (page.total === 0) {
     return (
-      <p>
-        You are not tracking any job yet. Start from{" "}
-        <Link className="underline" href="/">
-          your matches
-        </Link>
-        .
-      </p>
+      <EmptyBox icon="columns">
+        <p>
+          You are not tracking any job yet. Start from{" "}
+          <Link className={textLink} href="/">
+            your matches
+          </Link>
+          .
+        </p>
+      </EmptyBox>
     );
   }
 
@@ -82,19 +91,28 @@ export function ApplicationsBoard() {
       <p role="status" className="sr-only">
         {announcement}
       </p>
-      {note && <p className="mb-3 text-sm">{note}</p>}
-      <div className="flex flex-col gap-6 md:flex-row md:gap-4 md:overflow-x-auto md:pb-3">
+      {note && <p className="mb-4 text-sm text-muted">{note}</p>}
+      <div className="flex flex-col gap-5 md:flex-row md:gap-4 md:overflow-x-auto md:pb-3">
         {STATUS_ORDER.map((status) => (
           <section
             key={status}
             aria-labelledby={`column-${status}`}
-            className="rounded bg-slate-100 p-3 md:w-72 md:shrink-0"
+            className="rounded-2xl border border-line bg-sand/60 p-3 md:w-64 md:shrink-0 xl:w-auto xl:min-w-0 xl:flex-1 xl:shrink"
           >
-            <h2 id={`column-${status}`} className="font-semibold">
+            <h2
+              id={`column-${status}`}
+              className="flex items-center gap-2 px-1 py-1 text-sm font-semibold"
+            >
+              <span
+                aria-hidden="true"
+                className={`size-2.5 rounded-full ${DOT[STATUS_TONE[status]]}`}
+              />
               {STATUS_LABEL[status]} ({page.counts[status]})
             </h2>
             {columns[status].length === 0 ? (
-              <p className="mt-2 text-sm text-slate-600">Nothing here.</p>
+              <p className="mt-2 rounded-xl border border-dashed border-line px-3 py-4 text-center text-sm">
+                Nothing here.
+              </p>
             ) : (
               <ul className="mt-2 space-y-3">
                 {columns[status].map((application) => (

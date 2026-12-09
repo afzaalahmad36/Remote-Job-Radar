@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { SourceSync } from "@/components/source-sync";
+import { Icon } from "@/components/ui/icon";
+import { Pill } from "@/components/ui/pill";
+import { button, card } from "@/components/ui/styles";
 import { callOurApi } from "@/lib/browser-api";
 import { messageFor } from "@/lib/messages";
 import { feedAddress, type Source, syncTime } from "@/lib/sources";
@@ -50,22 +53,35 @@ export function SourceCard({ source, onChange, onDeleted }: Props) {
   }
 
   return (
-    <article className="rounded border border-slate-300 p-4">
-      <h3 className="text-lg font-semibold break-words">{source.name}</h3>
-      <p className="text-sm break-all text-slate-700">{feedAddress(source)}</p>
-      <p className="mt-1 text-sm">
+    <article className={`${card} p-5`}>
+      <div className="flex items-start gap-4">
+        <span
+          aria-hidden="true"
+          className="grid size-11 shrink-0 place-items-center rounded-xl bg-orange-50 text-orange-700"
+        >
+          <Icon name="feed" className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-lg leading-snug font-semibold break-words">{source.name}</h3>
+          <p className="text-sm break-all text-muted">{feedAddress(source)}</p>
+        </div>
+        <Pill tone={source.is_active ? "green" : "stone"}>
+          {source.is_active ? "Active" : "Paused"}
+        </Pill>
+      </div>
+      <p className="mt-4 text-sm text-muted">
         {source.is_active ? "Synced automatically" : "Paused: not synced automatically"} · Last
         synced: {syncTime(source.last_synced_at)}
       </p>
       {source.last_error && (
-        <p className="mt-1 text-sm break-words text-red-700">
+        <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-sm break-words text-rose-800">
           Last sync failed: {source.last_error}
         </p>
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-4">
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <button
           type="button"
-          className="underline disabled:opacity-60"
+          className={button.secondary}
           disabled={busy}
           onClick={() => setActive(!source.is_active)}
         >
@@ -74,41 +90,46 @@ export function SourceCard({ source, onChange, onDeleted }: Props) {
         <SourceSync source={source} onChange={onChange} />
         <button
           type="button"
-          className="text-red-700 underline"
+          className={`${button.quiet} ml-auto text-rose-700 hover:bg-rose-50 hover:text-rose-800`}
           onClick={() => setConfirming(true)}
         >
           Delete
         </button>
       </div>
       {confirming && (
-        <div role="alert" className="mt-3 rounded bg-amber-100 px-3 py-2">
+        <div role="alert" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-amber-950">
           <p>
             Delete this feed? Its jobs and their scores are deleted. Applications you track stay on
             your board with the title, company and apply contact, but the post text is gone. Pausing
             keeps everything.
           </p>
-          <p className="mt-2 flex flex-wrap gap-4">
-            <button type="button" className="underline" disabled={busy} onClick={remove}>
+          <p className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={`${button.primary} bg-rose-700 hover:bg-rose-800`}
+              disabled={busy}
+              onClick={remove}
+            >
               Yes, delete it
             </button>
             {source.is_active && (
               <button
                 type="button"
-                className="underline"
+                className={button.secondary}
                 disabled={busy}
                 onClick={() => setActive(false)}
               >
                 Pause instead
               </button>
             )}
-            <button type="button" className="underline" onClick={() => setConfirming(false)}>
+            <button type="button" className={button.secondary} onClick={() => setConfirming(false)}>
               Keep it
             </button>
           </p>
         </div>
       )}
       {problem && (
-        <p role="alert" className="mt-2 text-red-700">
+        <p role="alert" className="mt-3 text-sm text-rose-800">
           {problem}
         </p>
       )}

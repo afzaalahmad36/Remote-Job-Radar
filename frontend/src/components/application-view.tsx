@@ -8,6 +8,11 @@ import { useEffect, useState } from "react";
 
 import { ApplicationDraft } from "@/components/application-draft";
 import { ApplicationNotes } from "@/components/application-notes";
+import { ApplyLinks } from "@/components/ui/apply-links";
+import { CompanyAvatar } from "@/components/ui/company-avatar";
+import { Pill, STATUS_TONE } from "@/components/ui/pill";
+import { LoadProblem } from "@/components/ui/states";
+import { button, card, textLink } from "@/components/ui/styles";
 import {
   type ApplicationDetail,
   type ApplicationStatus,
@@ -19,7 +24,6 @@ import {
 } from "@/lib/applications";
 import { callOurApi } from "@/lib/browser-api";
 import { REMOTE, salary, SENIORITY } from "@/lib/matches/format";
-import { safeMailLink, safeWebLink } from "@/lib/matches/links";
 import { messageFor } from "@/lib/messages";
 
 type State = { detail: ApplicationDetail } | { problem: string } | { gone: true } | null;
@@ -34,33 +38,23 @@ function Job({ detail }: { detail: ApplicationDetail }) {
     job && salary(job),
     score !== null && `Match score ${score}`,
   ].filter(Boolean);
-  const links = [safeWebLink(post.applyUrl), safeMailLink(post.applyEmail)].filter(
-    (link) => link !== null,
-  );
   return (
-    <header>
-      <h1 className="text-2xl font-semibold break-words">{post.title}</h1>
-      <p className="mt-1 break-words text-slate-700">{facts.join(" · ")}</p>
-      {post.deleted && (
-        <p className="mt-2 rounded bg-slate-200 px-3 py-2 break-words">
-          {post.deleted}. This is what your application kept: the title, company and apply contact.
+    <header className="flex items-start gap-4">
+      <CompanyAvatar name={post.company} size="lg" />
+      <div className="min-w-0 flex-1">
+        <h1 className="text-2xl font-bold tracking-tight break-words sm:text-3xl">{post.title}</h1>
+        <p className="mt-1 break-words text-muted">{facts.join(" · ")}</p>
+        {post.deleted && (
+          <p className="mt-3 rounded-xl bg-sand px-4 py-3 text-sm break-words">
+            {post.deleted}. This is what your application kept: the title, company and apply
+            contact.
+          </p>
+        )}
+        <p className="mt-4 flex flex-wrap items-center gap-2">
+          <Pill tone={STATUS_TONE[detail.status]}>{STATUS_LABEL[detail.status]}</Pill>
+          <ApplyLinks url={post.applyUrl} email={post.applyEmail} />
         </p>
-      )}
-      {links.length > 0 && (
-        <p className="mt-2 flex flex-wrap gap-4">
-          {links.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline break-all"
-            >
-              {link.label}
-            </a>
-          ))}
-        </p>
-      )}
+      </div>
     </header>
   );
 }
@@ -109,12 +103,12 @@ function Standing({
   }
 
   return (
-    <div>
-      <p className="flex flex-wrap items-center gap-4">
-        <label className="flex items-center gap-2">
+    <div className="border-t border-line pt-4">
+      <p className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-sm font-medium">
           Status
           <select
-            className="rounded border border-slate-400 bg-white px-2 py-1 disabled:opacity-60"
+            className="min-h-9 rounded-full border border-line bg-white px-3 text-sm hover:border-orange-200 disabled:opacity-60"
             value={detail.status}
             disabled={busy}
             onChange={(event) => move(event.target.value as ApplicationStatus)}
@@ -128,30 +122,35 @@ function Standing({
         </label>
         <button
           type="button"
-          className="text-red-700 underline"
+          className={`${button.quiet} ml-auto text-rose-700 hover:bg-rose-50 hover:text-rose-800`}
           onClick={() => setConfirming(true)}
         >
           Stop tracking
         </button>
       </p>
       {confirming && (
-        <div role="alert" className="mt-2 rounded bg-amber-100 px-3 py-2">
+        <div role="alert" className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-amber-950">
           <p>
             Stop tracking this job? Your notes, draft and history are deleted.
             {detail.job && " The job stays."}
           </p>
-          <p className="mt-2 flex gap-4">
-            <button type="button" className="underline" disabled={busy} onClick={remove}>
+          <p className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={`${button.primary} bg-rose-700 hover:bg-rose-800`}
+              disabled={busy}
+              onClick={remove}
+            >
               Yes, delete them
             </button>
-            <button type="button" className="underline" onClick={() => setConfirming(false)}>
+            <button type="button" className={button.secondary} onClick={() => setConfirming(false)}>
               Keep it
             </button>
           </p>
         </div>
       )}
       {problem && (
-        <p role="alert" className="mt-2 text-red-700">
+        <p role="alert" className="mt-2 text-sm text-rose-800">
           {problem}
         </p>
       )}
@@ -178,12 +177,12 @@ export function ApplicationView({ id }: { id: string }) {
     return () => controller.abort();
   }, [id, router, attempt]);
 
-  if (!state) return <p role="status">Loading the application…</p>;
+  if (!state) return <p role="status" className="text-muted">Loading the application…</p>;
   if ("gone" in state) {
     return (
-      <p>
+      <p className={`${card} p-6`}>
         This application is not there.{" "}
-        <Link className="underline" href="/applications">
+        <Link className={textLink} href="/applications">
           See your applications
         </Link>
         .
@@ -192,19 +191,13 @@ export function ApplicationView({ id }: { id: string }) {
   }
   if ("problem" in state) {
     return (
-      <>
-        <p role="alert">{state.problem}</p>
-        <button
-          type="button"
-          className="mt-3 underline"
-          onClick={() => {
-            setState(null);
-            setAttempt((n) => n + 1);
-          }}
-        >
-          Try again
-        </button>
-      </>
+      <LoadProblem
+        problem={state.problem}
+        onRetry={() => {
+          setState(null);
+          setAttempt((n) => n + 1);
+        }}
+      />
     );
   }
 
@@ -212,30 +205,39 @@ export function ApplicationView({ id }: { id: string }) {
   // The editors keep their own unsaved text; a new `detail` only changes what counts as saved.
   const update = (next: ApplicationDetail) => setState({ detail: next });
   return (
-    <div className="space-y-8">
-      <div className="space-y-4">
+    <div className="space-y-6">
+      <div className={`${card} space-y-5 p-6`}>
         <Job detail={detail} />
         <Standing detail={detail} onChange={update} onGone={() => setState({ gone: true })} />
       </div>
-      <ApplicationNotes id={id} saved={detail.notes} onSaved={update} />
-      <ApplicationDraft
-        id={id}
-        saved={detail.email_draft}
-        applyEmail={postOf(detail).applyEmail}
-        onSaved={update}
-      />
-      <section aria-labelledby="history-heading">
-        <h2 id="history-heading" className="text-lg font-semibold">
-          History
-        </h2>
-        <ol className="mt-2 space-y-1 text-sm">
-          {detail.events.map((event, index) => (
-            <li key={`${index}-${event.created_at}`}>
-              {describeEvent(event)} · {eventTime(event.created_at)}
-            </li>
-          ))}
-        </ol>
-      </section>
+      {/* Notes and draft on the left, the history beside them on a wide screen. */}
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
+        <div className="space-y-6">
+          <ApplicationNotes id={id} saved={detail.notes} onSaved={update} />
+          <ApplicationDraft
+            id={id}
+            saved={detail.email_draft}
+            applyEmail={postOf(detail).applyEmail}
+            onSaved={update}
+          />
+        </div>
+        <section aria-labelledby="history-heading" className={`${card} p-6`}>
+          <h2 id="history-heading" className="text-lg font-semibold">
+            History
+          </h2>
+          <ol className="mt-4 space-y-4 border-l-2 border-orange-100 pl-5 text-sm">
+            {detail.events.map((event, index) => (
+              <li key={`${index}-${event.created_at}`} className="relative">
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 -left-[1.6rem] size-2.5 rounded-full bg-orange-400 ring-4 ring-white"
+                />
+                {describeEvent(event)} · {eventTime(event.created_at)}
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
     </div>
   );
 }

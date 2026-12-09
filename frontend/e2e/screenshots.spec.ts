@@ -20,8 +20,11 @@ test.use({ viewport: { width: 1100, height: 900 }, colorScheme: "light" });
 const open = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).click();
 
-const shot = (page: Page, name: string) =>
-  page.screenshot({ path: `${OUT}${name}.png`, animations: "disabled" });
+/** From the top of the page: the sticky top bar would otherwise hide what scrolled under it. */
+async function shot(page: Page, name: string): Promise<void> {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: `${OUT}${name}.png`, animations: "disabled" });
+}
 
 test("take the screenshots of docs/demo", async ({ page, request }) => {
   test.skip(!process.env.E2E_SCREENSHOTS || !API, "E2E_SCREENSHOTS and E2E_API_URL are not set");
@@ -52,8 +55,8 @@ test("take the screenshots of docs/demo", async ({ page, request }) => {
   await expect(card.getByText("How the score was made")).toBeVisible();
   await card.screenshot({ path: `${OUT}07-web-explanation.png`, animations: "disabled" });
 
-  // The board with the invented applications of the seed script: wide enough for all six columns.
-  await page.setViewportSize({ width: 1880, height: 620 });
+  // The board with the invented applications of the seed script: from 1280px all six columns fit.
+  await page.setViewportSize({ width: 1440, height: 640 });
   await open(page, "Applications");
   await expect(page.getByRole("heading", { name: "Rejected (1)" })).toBeVisible();
   await shot(page, "09-web-board");

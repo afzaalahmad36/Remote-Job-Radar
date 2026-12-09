@@ -19,13 +19,14 @@ This is a portfolio project, built phase by phase with tests alongside each feat
 are done (API, auth, ingestion, extraction, CV, embeddings, matching, application tracking and the
 web dashboard); hardening is mostly done and a production stack is written but not deployed ([what is not built](#what-is-not-built)).
 
-![A 20-second screen recording of the dashboard with invented data: signing in, the ranked matches, one score explained, and the applications board](docs/demo/demo.gif)
+![A 22-second screen recording of the dashboard with invented data: signing in, the ranked matches, one score explained, and the applications board](docs/demo/demo.gif)
 
-*The dashboard in 20 seconds. Invented jobs and CV; no embedding model, so scores use skills only.*
+*The dashboard in 22 seconds. Invented jobs and CV; the embedding model was on, so scores use the
+skills and the similarity of the texts.*
 
 ![One job's score explained in the dashboard: the skills the CV has, the one it is missing, and the filters](docs/demo/07-web-explanation.png)
 
-*One score explained in the dashboard. Invented job and CV; no embedding model, so skills only.
+*One score explained in the dashboard. Invented job and CV; skills and text similarity.
 More in [docs/demo/](docs/demo/).*
 
 ## How it works

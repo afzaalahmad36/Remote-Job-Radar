@@ -5,6 +5,8 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
+import { Icon } from "@/components/ui/icon";
+import { button, card } from "@/components/ui/styles";
 import { callOurApi } from "@/lib/browser-api";
 import type { components } from "@/lib/api/schema";
 import { messageFor } from "@/lib/messages";
@@ -69,15 +71,15 @@ export function CvUpload({ replacing, onSaved }: Props) {
   }
 
   return (
-    <form method="post" onSubmit={submit} className="space-y-3">
-      <label className="block">
+    <form method="post" onSubmit={submit} className={`${card} space-y-4 p-6`}>
+      <label className="block font-semibold">
         {replacing ? "Replace your CV" : "Your CV"} (PDF or plain text, up to 2 MB)
         <input
           type="file"
           name="cv"
           accept=".pdf,.txt,application/pdf,text/plain"
           // Tailwind removes the browser's button look: without these it reads as plain text.
-          className="mt-1 block w-full file:mr-3 file:cursor-pointer file:rounded file:border file:border-slate-400 file:px-3 file:py-1"
+          className="mt-3 block w-full rounded-xl border-2 border-dashed border-orange-200 bg-orange-50/40 p-4 text-sm font-normal text-muted file:mr-3 file:cursor-pointer file:rounded-full file:border file:border-line file:bg-white file:px-4 file:py-1.5 file:font-semibold file:text-ink hover:border-orange-300"
           onChange={(event) => {
             setFile(event.target.files?.[0] ?? null);
             setConfirming(false);
@@ -86,31 +88,32 @@ export function CvUpload({ replacing, onSaved }: Props) {
         />
       </label>
       {confirming && (
-        <p role="alert" className="rounded bg-amber-100 px-3 py-2">
+        <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-amber-950">
           This replaces your stored CV. Skills you edited are discarded and read again from the new
           one.
         </p>
       )}
       {problem && (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">
           {problem}
         </p>
       )}
-      <div className="flex gap-3">
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded bg-slate-900 px-3 py-1.5 text-white disabled:opacity-60"
-        >
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={busy} className={button.primary}>
+          {!confirming && <Icon name="arrowUpRight" className="size-4 -rotate-45" />}
           {confirming ? "Yes, replace it" : "Upload"}
         </button>
         {confirming && (
-          <button type="button" className="underline" onClick={() => setConfirming(false)}>
+          <button type="button" className={button.secondary} onClick={() => setConfirming(false)}>
             Cancel
           </button>
         )}
       </div>
-      {busy && <p role="status">Reading your CV…</p>}
+      {busy && (
+        <p role="status" className="text-sm text-muted">
+          Reading your CV…
+        </p>
+      )}
     </form>
   );
 }

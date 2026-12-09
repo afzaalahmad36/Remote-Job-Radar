@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import type { FormEvent } from "react";
 
 import { SourceSelect } from "@/components/source-select";
+import { button, card, field } from "@/components/ui/styles";
 import { type Filters, filtersAddress, parseFilters } from "@/lib/matches/filters";
 
 /** Applying puts the filters into the address; the page then reads them from there. */
@@ -22,8 +23,8 @@ export function MatchFilters({ filters }: { filters: Filters }) {
   }
 
   return (
-    <form onSubmit={apply} className="mt-4 flex flex-wrap items-end gap-4">
-      <label className="block text-sm">
+    <form onSubmit={apply} className={`${card} flex flex-wrap items-end gap-4 p-4`}>
+      <label className="block text-sm font-medium">
         Minimum score
         <input
           type="number"
@@ -32,15 +33,20 @@ export function MatchFilters({ filters }: { filters: Filters }) {
           max={100}
           step={1}
           defaultValue={filters.min ?? ""}
-          className="mt-1 block w-28 rounded border border-slate-400 px-2 py-1"
+          className={`${field} w-28`}
         />
       </label>
-      <label className="flex items-center gap-2 py-1 text-sm">
-        <input type="checkbox" name="all" defaultChecked={filters.all} />
+      <label className="flex min-h-10 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          name="all"
+          defaultChecked={filters.all}
+          className="size-4 accent-orange-700"
+        />
         Show jobs that fail my filters
       </label>
       <SourceSelect defaultValue={filters.source} />
-      <button type="submit" className="rounded bg-slate-900 px-3 py-1.5 text-sm text-white">
+      <button type="submit" className={`${button.primary} ml-auto min-h-10`}>
         Apply
       </button>
     </form>

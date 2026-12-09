@@ -48,22 +48,29 @@ export function ApplicationCard({ application, onMoved, onGone }: Props) {
   }
 
   return (
-    <article aria-label={title} className="rounded border border-slate-300 bg-white p-3">
-      <h3 className="font-semibold break-words">
-        <Link className="inline-block py-0.5 underline" href={applicationAddress(application.id)}>
+    <article
+      aria-label={title}
+      className="rounded-xl border border-line bg-white p-3.5 shadow-card transition hover:shadow-lift"
+    >
+      <h3 className="leading-snug font-semibold break-words">
+        <Link
+          className="inline-block py-0.5 decoration-orange-300 underline-offset-2 hover:text-orange-800 hover:underline"
+          href={applicationAddress(application.id)}
+        >
           {title}
         </Link>
       </h3>
-      {company && <p className="text-sm break-words text-slate-700">{company}</p>}
-      <p className="mt-1 text-sm break-words text-slate-700">
+      {company && <p className="text-sm break-words text-muted">{company}</p>}
+      <p className="mt-1.5 text-xs break-words text-muted">
         {deleted ?? (score === null ? "Not scored" : `Match score ${score}`)}
         {saved.length > 0 && ` · ${saved.join(" and ")} saved`}
       </p>
-      <label className="mt-2 flex items-center gap-2 text-sm">
+      {/* The label sits above the menu, so the menu gets the card's full width. */}
+      <label className="mt-3 flex flex-col gap-1 text-xs font-medium text-muted">
         Move to
         <select
           aria-label={`Move ${title} to`}
-          className="min-w-0 flex-1 rounded border border-slate-400 bg-white px-1 py-1 disabled:opacity-60"
+          className="min-h-8 w-full rounded-lg border border-line bg-white px-2 text-sm text-ink hover:border-orange-200 disabled:opacity-60"
           value={application.status}
           disabled={busy}
           onChange={(event) => move(event.target.value as ApplicationStatus)}
@@ -76,7 +83,7 @@ export function ApplicationCard({ application, onMoved, onGone }: Props) {
         </select>
       </label>
       {problem && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
+        <p role="alert" className="mt-2 text-sm text-rose-800">
           {problem}
         </p>
       )}
