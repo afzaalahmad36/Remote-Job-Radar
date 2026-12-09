@@ -35,7 +35,7 @@
 | Testing | pytest, pytest-asyncio, httpx `AsyncClient`, a real Postgres test database |
 | Quality | ruff (lint + format), mypy (strict on `app/`), pre-commit |
 | DevOps | Docker, Docker Compose, GitHub Actions |
-| Deploy | API on Render/Railway, frontend on Vercel |
+| Deploy | One Linux server: `docker-compose.prod.yml` with Caddy for https (not deployed yet; see `docs/PRODUCTION_SERVER.md`) |
 | Package manager | `uv` (use `pyproject.toml`, no `requirements.txt`) |
 
 ---
@@ -511,7 +511,7 @@ are not scored; the share is computed over the posts that remain.
 
 ## 9. Testing
 
-- `pytest` with `pytest-asyncio`; target **≥ 80% coverage** on `services/`, `matching/`, `llm/`.
+- `pytest` with `pytest-asyncio`; **≥ 80% line coverage** on `services/`, `matching/`, `llm/`, enforced by CI (the "Coverage floors" step runs `coverage report --include=... --fail-under=80` for each, on the data of the pytest step; `tests/unit/test_ci_config.py` keeps the step in place).
 - Unit tests: services, scoring logic, parsers (pure functions, no I/O).
 - Integration tests: API endpoints via `httpx.AsyncClient` against a real test Postgres (transaction rollback per test).
 - Create test data with the shared helpers in `tests/` (`extraction_helpers.py`, `task_helpers.py`, `auth_helpers.py`). No shared mutable state between tests.
