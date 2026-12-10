@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import delete, func, null, select
+from sqlalchemy import delete, func, null, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -192,7 +192,10 @@ async def find_candidates(
     """The user's extracted jobs to score.
 
     With a CV vector: the jobs that have a vector of `model_id`, nearest first (cosine distance,
-    exact scan). Without one: the newest jobs. With `job_id`: just that job, if it is the user's.
+    exact scan), then the jobs not embedded yet, newest first (scored on skills until they are, so
+    a CV that is embedded before the posts does not leave the list empty). A vector of another
+    model is not comparable and its job is left out. Without a CV vector: the newest jobs.
+    With `job_id`: just that job, if it is the user's.
     A job of another user's source can never appear: the join filters on `sources.user_id`.
     """
     distance = (
@@ -225,8 +228,8 @@ async def find_candidates(
         statement = statement.where(Job.id == job_id)
     elif cv_vector is not None:
         statement = statement.where(
-            Job.embedding.is_not(None), Job.embedding_model == model_id
-        ).order_by(distance, Job.id)
+            or_(Job.embedding.is_(None), Job.embedding_model == model_id)
+        ).order_by(distance.nulls_last(), Job.created_at.desc(), Job.id)
     else:
         statement = statement.order_by(Job.created_at.desc(), Job.id)
     rows = (await session.execute(statement)).all()

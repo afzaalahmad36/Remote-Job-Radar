@@ -200,6 +200,62 @@ async def test_retrieval_is_nearest_first_and_limited(db_session: AsyncSession) 
     assert both[0].distance < both[1].distance
 
 
+async def test_jobs_without_a_vector_are_scored_on_skills_until_they_are_embedded(
+    db_session: AsyncSession,
+) -> None:
+    """A CV can be embedded before the posts are: the list must not be empty meanwhile."""
+    user = await add_user(db_session)
+    await add_cv(db_session, user, skills=["Python"])
+    job = await add_job(
+        db_session, user, body=PYTHON_POST, stack=["Python", "Docker"], embedded=False
+    )
+
+    summary = await score_jobs_for_user(db_session, user, SETTINGS)
+
+    assert (summary.mode, summary.candidates, summary.written) == ("vector", 1, 1)
+    before = (await matches(db_session, user))[job.id]
+    assert before.score == 50
+    assert "no_embedding" in before.reasons["notes"]
+    first_hash = before.inputs_hash
+
+    job.embedding = vector_of(PYTHON_POST)
+    job.embedding_model = MODEL
+    job.embedding_text_hash = text_hash(MODEL, PYTHON_POST)
+    job.embedded_at = NOW
+    await db_session.flush()
+    summary = await score_jobs_for_user(db_session, user, SETTINGS)
+
+    assert summary.written == 1
+    after = (await matches(db_session, user))[job.id]
+    await db_session.refresh(after)
+    assert after.inputs_hash != first_hash
+    assert "no_embedding" not in after.reasons["notes"]
+
+
+async def test_jobs_without_a_vector_come_after_the_embedded_ones(
+    db_session: AsyncSession,
+) -> None:
+    """Within the candidate limit they only take the places the embedded jobs leave. A vector
+    of another model is still not a candidate."""
+    user = await add_user(db_session)
+    cv = await add_cv(db_session, user, skills=["Python"])
+    waiting = await add_job(db_session, user, body=PYTHON_POST, stack=["Python"], embedded=False)
+    near, far = await two_jobs(db_session, user)
+    await add_job(db_session, user, body=PYTHON_POST, stack=["Python"], model="another-model@1")
+    assert cv.embedding is not None
+
+    everything = await repo.find_candidates(
+        db_session, user, cv_vector=list(cv.embedding), model_id=MODEL, limit=10
+    )
+    two = await repo.find_candidates(
+        db_session, user, cv_vector=list(cv.embedding), model_id=MODEL, limit=2
+    )
+
+    assert [c.job_id for c in everything] == [near.id, far.id, waiting.id]
+    assert everything[-1].distance is None
+    assert [c.job_id for c in two] == [near.id, far.id]
+
+
 async def test_the_candidate_limit_is_a_setting(db_session: AsyncSession) -> None:
     user = await add_user(db_session)
     await add_cv(db_session, user, skills=["Python"])
@@ -310,19 +366,28 @@ async def test_only_comparable_extracted_jobs_of_this_user_are_candidates(
     await add_cv(db_session, user, skills=["Python"])
     good = await add_job(db_session, user, body=PYTHON_POST, stack=["Python"])
     await add_job(db_session, user, body=PYTHON_POST, stack=["Python"], model="other@1")
-    await add_job(db_session, user, body=PYTHON_POST, stack=["Python"], embedded=False)
+    waiting = await add_job(db_session, user, body=PYTHON_POST, stack=["Python"], embedded=False)
     await add_job(
         db_session, user, body=PYTHON_POST, stack=["Python"], status=ExtractionStatus.PENDING
+    )
+    await add_job(
+        db_session,
+        user,
+        body=PYTHON_POST,
+        stack=["Python"],
+        embedded=False,
+        status=ExtractionStatus.PENDING,
     )
     await add_job(
         db_session, user, body=PYTHON_POST, stack=["Python"], status=ExtractionStatus.NOT_A_JOB
     )
     await add_job(db_session, other, body=PYTHON_POST, stack=["Python"])
+    await add_job(db_session, other, body=PYTHON_POST, stack=["Python"], embedded=False)
 
     summary = await score_jobs_for_user(db_session, user, SETTINGS)
 
-    assert summary.candidates == 1
-    assert set(await matches(db_session, user)) == {good.id}
+    assert summary.candidates == 2
+    assert set(await matches(db_session, user)) == {good.id, waiting.id}
 
 
 async def test_without_a_cv_vector_the_newest_jobs_are_scored_on_skills_alone(
