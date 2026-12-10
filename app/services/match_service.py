@@ -225,8 +225,8 @@ async def _write(
 
     Matches of jobs outside this run's candidates are deleted only when the run is complete (all
     of the user's candidates, inputs unchanged, a ticket from the status table) and there was at
-    least one candidate: an empty list usually means the jobs have no vectors yet, not that the
-    old matches are wrong.
+    least one candidate: an empty list usually means the jobs' vectors are of another model and
+    not made again yet, not that the old matches are wrong.
     """
     summary = ScoreSummary(
         plan.mode, len(plan.candidate_ids), 0, plan.unchanged, plan.unscorable, completed=False

@@ -269,8 +269,8 @@ Two measured findings, not assumptions, are the reason for no vector index for n
 ```sql
 SELECT ... FROM jobs j JOIN sources s ON s.id = j.source_id
 WHERE s.user_id = :user AND j.extraction_status = 'extracted'
-  AND j.embedding IS NOT NULL AND j.embedding_model = :current_model
-ORDER BY j.embedding <=> :cv_vector, j.id LIMIT :MATCH_CANDIDATES;
+  AND (j.embedding IS NULL OR j.embedding_model = :current_model)
+ORDER BY j.embedding <=> :cv_vector NULLS LAST, j.created_at DESC, j.id LIMIT :MATCH_CANDIDATES;
 ```
 
 An exact scan (`<=>` is cosine distance). Measured with `EXPLAIN (ANALYZE)` on 2026-11-17:
@@ -289,7 +289,11 @@ the `WHERE` clause removes them afterwards, so a user whose jobs are not near th
 scoring query passes about 100 ms for a typical user, or the `jobs` table passes about 100,000 rows:
 the planner scans the whole table when it prefers to, so the cost grows with all users' jobs.
 
-Jobs without a vector of the current model are not candidates until the embedding sweep embeds them.
+Jobs not embedded yet come after the embedded ones and are scored on skills alone (note
+`no_embedding`) until they have a vector, so a CV that is embedded before the posts does not leave
+the list empty. Such a score can be higher than an embedded job's, and may change once the job is
+embedded. A job whose vector is of **another** model is not a candidate until the embedding sweep
+embeds it again. The timings above were measured before jobs without a vector were included.
 A CV without a usable vector scores the newest `MATCH_CANDIDATES` jobs on skills alone.
 
 ## 7. Privacy
@@ -386,8 +390,8 @@ finished, but still inside the window, got no task and waited for the sweep, sev
 5. After a **complete** run (all of the user's candidates, inputs unchanged, a ticket from the status
    table, at least one candidate) the user's matches for jobs that are no longer candidates are deleted:
    they were scored for an earlier CV or earlier jobs. A skipped or aborted run deletes nothing, and
-   neither does a run with no candidates (that usually means the jobs have no vector of the current
-   model yet, not that the old matches are wrong).
+   neither does a run with no candidates (that usually means the jobs' vectors are of another model
+   and not embedded again yet, not that the old matches are wrong).
 
 Job rows are not locked: a job that changes mid-run raised its own request, so the next run fixes it
 (eventual consistency, one extra run at most).

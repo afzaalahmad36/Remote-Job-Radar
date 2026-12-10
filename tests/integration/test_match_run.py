@@ -368,8 +368,8 @@ async def test_an_aborted_run_removes_nothing(
 
 
 async def test_a_run_with_no_candidates_keeps_the_old_matches(db_session: AsyncSession) -> None:
-    """No candidate usually means the jobs have no vector of the current model yet, not that the
-    stored matches are wrong, so they are not wiped."""
+    """No candidate usually means the jobs' vectors are of another model and not made again yet,
+    not that the stored matches are wrong, so they are not wiped."""
     user = await scored_with_two_matches(db_session)
     await db_session.execute(update(Job).values(embedding_model="another-model@1"))
     ticket = await next_ticket(db_session, user)
