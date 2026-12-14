@@ -51,7 +51,7 @@ job-radar/
 ├── docker-compose.demo.yml     # overlay: a second copy of the stack for a tunnel demo (docs/DEMO_TUNNEL.md)
 ├── docker-compose.prod.yml     # standalone stack for one Linux server with Caddy; NOT deployed (docs/PRODUCTION_SERVER.md)
 ├── .env.prod.example           # placeholders for it; the real .env.prod is git-ignored
-├── deploy/                     # caddy/Caddyfile, backup.sh (age, public keys only), restore.sh, health-check.sh
+├── deploy/                     # caddy/Caddyfile, postgres/ (roles.sql, grants.sql, init/10-roles.sh), backup.sh (age, public keys only), restore.sh, health-check.sh
 ├── Dockerfile
 ├── .env.example
 ├── .env.demo.example           # placeholders for the demo stack; the real .env.demo is git-ignored
@@ -171,6 +171,20 @@ job-radar/
   any `OSError` with no driver frame in its traceback stay a 500. Consequence for new code: **do
   not hold a transaction open across slow work** (a request body, a subprocess, a network call);
   commit first, as `PUT /cv` does before it reads the body.
+- **Database roles** (production stack only, `deploy/postgres/`): `postgres` (superuser, reachable
+  only through the db container's own socket: `pg_hba.conf` rejects it over the network),
+  `jobradar_owner` (owns the schema; used only by the one-shot `migrate` service through
+  `MIGRATION_DATABASE_URL`) and `jobradar_app` (what api, worker, worker-embed and beat connect as:
+  rows only, no DDL, no `COPY PROGRAM`, no access to `alembic_version`, `jobradar` database only).
+  Created once, when the data folder is new, by `init/10-roles.sh` (`roles.sql` + `grants.sql`, one
+  source of truth that `tests/integration/test_database_roles.py` also runs). `grants.sql` is
+  idempotent and `deploy/restore.sh` re-applies it, because grants belong to one database.
+  `migrations/env.py` takes `sqlalchemy.url`, else `MIGRATION_DATABASE_URL`, else `DATABASE_URL`
+  (`Settings.schema_database_url`), and revokes `alembic_version` from `jobradar_app` when that
+  role exists. `env_file` would give every container every secret, so the compose file empties
+  `DB_PASSWORD`, `OWNER_DB_PASSWORD` and `APP_DB_PASSWORD` in each. Local Compose, the demo stack
+  and CI still use the superuser (they are not exposed and the tests need DDL). **A new migration
+  that needs a superuser (an extension) must be run by hand as `postgres`.**
 - **Health:** `GET /api/v1/health` is liveness and asks nothing else. `GET /api/v1/health/ready`
   (`services/readiness.py`, `tasks/readiness.py`) is readiness: the database (`SELECT 1`) and
   Redis (one PING, no retries) side by side, 2 s each; 200 or 503 `not_ready`, and `checks` holds
@@ -674,6 +688,9 @@ uv run python -m scripts.try_extraction --ping --ping-level 1 --allow-provider
 DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/jobradar
 # Tests use this and never DATABASE_URL; the database must be named jobradar_test or the run aborts.
 TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/jobradar_test
+# Only for `alembic`: a role that may change the schema, so DATABASE_URL can be one that may not
+# (the production stack does this). Empty: migrations use DATABASE_URL.
+MIGRATION_DATABASE_URL=
 REDIS_URL=redis://localhost:6379/0
 # In production the app refuses to start if SECRET_KEY is "change-me" or shorter than 32 chars, if
 # DATABASE_URL uses an example password, or if CORS_ORIGINS holds "*" or anything not https, or

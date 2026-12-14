@@ -31,7 +31,15 @@ x-app: &app
   environment: &app-env
     # `environment` wins over `env_file`: these cannot be weakened by the env file.
     ENV: production
-    DATABASE_URL: postgresql+asyncpg://postgres:${DB_PASSWORD:?set DB_PASSWORD in .env.prod}@db:5432/jobradar
+    # The running application connects as `jobradar_app`: it may read and write rows and nothing
+    # else (deploy/postgres/grants.sql). Only the one-shot `migrate` service has the owner role.
+    DATABASE_URL: postgresql+asyncpg://jobradar_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env.prod}@db:5432/jobradar
+    # `env_file` hands every variable of .env.prod to the container, the superuser's and the
+    # owner's passwords included. These three are emptied here (`environment` wins), so a process
+    # that is taken over finds only its own role's password, inside DATABASE_URL.
+    DB_PASSWORD: ""
+    OWNER_DB_PASSWORD: ""
+    APP_DB_PASSWORD: ""
     # The Redis password travels in this one URL: Celery, the locks, the cooldown and the rate
     # limiter all read it from here. Letters and digits only (it is part of an address).
     REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.prod}@redis:6379/0
@@ -54,11 +62,20 @@ services:
     mem_limit: 512m # measured peak 159 MiB with a small database; it grows with the data
     environment:
       POSTGRES_USER: postgres
-      # Applied only when the data folder is created. Changing it later needs ALTER USER too.
+      # The superuser. Applied only when the data folder is created (changing it later needs
+      # ALTER USER too). It can connect through the container's own socket only (`docker exec`,
+      # which backup.sh and restore.sh use), never over the network: see init/10-roles.sh.
       POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env.prod}
       POSTGRES_DB: jobradar
+      # The two roles init/10-roles.sh creates, also only when the data folder is created.
+      OWNER_DB_PASSWORD: ${OWNER_DB_PASSWORD:?set OWNER_DB_PASSWORD in .env.prod}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env.prod}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # The folders, not single files (a single-file mount can hang on Docker Desktop). The image
+      # runs everything in /docker-entrypoint-initdb.d once, when the data folder is new.
+      - ./deploy/postgres:/opt/jobradar-db:ro
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d jobradar"]
       interval: 10s
@@ -87,15 +104,40 @@ services:
       timeout: 5s
       retries: 10
 
-  # The only service that runs migrations (the image's default command). The others wait for it.
-  api:
+  # Runs the migrations, once per `up`, as the OWNER role, and exits. It is the only container that
+  # has that role's password, and it does no other work. The api waits for it to finish.
+  migrate:
     <<: *app
-    mem_limit: 640m # measured peak 241 MiB, plus 2 PDF readers of 128 MB at most
+    restart: "no"
+    mem_limit: 256m
+    command: [alembic, upgrade, head]
+    environment:
+      <<: *app-env
+      MIGRATION_DATABASE_URL: postgresql+asyncpg://jobradar_owner:${OWNER_DB_PASSWORD:?set OWNER_DB_PASSWORD in .env.prod}@db:5432/jobradar
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  api:
+    <<: *app
+    mem_limit: 640m # measured peak 241 MiB, plus 2 PDF readers of 128 MB at most
+    # Not the image's default command, which migrates first: the api's role could not.
+    command:
+      - uvicorn
+      - app.main:create_app
+      - --factory
+      - --no-proxy-headers
+      - --host=0.0.0.0
+      - --port=8000
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test:
         - CMD
