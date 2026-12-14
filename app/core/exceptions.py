@@ -111,6 +111,19 @@ class AlreadyTrackedError(ConflictError):
         )
 
 
+class QuotaExceededError(ConflictError):
+    """The user already owns as many of something as is allowed. The body names which one and
+    the limit (`quota`, `limit`), so a client can say so. Nothing is deleted to make room."""
+
+    code = "quota_exceeded"
+
+    def __init__(self, quota: str, limit: int, noun: str) -> None:
+        super().__init__(
+            f"You have reached the limit of {limit} {noun}. Delete one to add another.",
+            extra={"quota": quota, "limit": limit},
+        )
+
+
 class NotRetryableError(ConflictError):
     """The job is not in a state a retry can change (it is not failed and not skipped)."""
 

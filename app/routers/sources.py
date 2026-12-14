@@ -6,9 +6,11 @@ from app.api_deps import (
     CurrentUserDep,
     PageDep,
     QueueDep,
+    QuotasDep,
     ResolverDep,
     SessionDep,
     rate_limit_sync,
+    rate_limit_write,
 )
 from app.schemas.ingestion import SyncAcceptedOut
 from app.schemas.pagination import Page
@@ -19,11 +21,17 @@ from app.services import source_service, sync_service
 router = APIRouter(prefix="/sources", tags=["sources"])
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(rate_limit_write)])
 async def create_source(
-    body: SourceCreate, user: CurrentUserDep, session: SessionDep, resolver: ResolverDep
+    body: SourceCreate,
+    user: CurrentUserDep,
+    session: SessionDep,
+    resolver: ResolverDep,
+    quotas: QuotasDep,
 ) -> SourceRead:
-    source = await source_service.create_source(session, user.id, body, resolver)
+    """Add a source. You may have a limited number (409 `quota_exceeded`, with `quota` and
+    `limit` in the body): every source is fetched on a schedule."""
+    source = await source_service.create_source(session, user.id, body, resolver, quotas)
     return SourceRead.model_validate(source)
 
 
@@ -45,7 +53,7 @@ async def get_source(source_id: uuid.UUID, user: CurrentUserDep, session: Sessio
     return SourceRead.model_validate(await source_service.get_source(session, user.id, source_id))
 
 
-@router.patch("/{source_id}")
+@router.patch("/{source_id}", dependencies=[Depends(rate_limit_write)])
 async def update_source(
     source_id: uuid.UUID,
     body: SourceUpdate,
@@ -78,7 +86,11 @@ async def sync_source(
     return SyncAcceptedOut(source_id=source.id, status=request_status)
 
 
-@router.delete("/{source_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{source_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(rate_limit_write)],
+)
 async def delete_source(
     source_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
 ) -> Response:

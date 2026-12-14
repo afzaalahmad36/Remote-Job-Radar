@@ -123,14 +123,17 @@ async def _ingest(
         if source is None:
             logger.info("Skipping source %s: it no longer exists", source_id)
             return IngestOutcome.SKIPPED_MISSING, ()
-        summary = await ingestion_service.ingest_source(session, source, fetchers)
+        summary = await ingestion_service.ingest_source(
+            session, source, fetchers, quotas=settings.quotas
+        )
         logger.info(
-            "Synced source %s: fetched=%d inserted=%d skipped=%d error=%s",
+            "Synced source %s: fetched=%d inserted=%d skipped=%d error=%s over_quota=%s",
             source_id,
             summary.fetched,
             summary.inserted,
             summary.skipped,
             summary.error,  # a short sanitized message, safe to log
+            summary.over_quota,
         )
         return IngestOutcome.INGESTED, summary.new_job_ids
 

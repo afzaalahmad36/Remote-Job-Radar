@@ -25,7 +25,8 @@ export interface paths {
          * @description Start tracking one of your jobs (first status: shortlisted, unless you say otherwise).
          *
          *     A job you already track is 409 `already_tracked`, and the body carries its `application_id`.
-         *     A job that is not yours, or does not exist, is 404.
+         *     A job that is not yours, or does not exist, is 404. You may track a limited number of jobs:
+         *     409 `quota_exceeded`, with `quota` and `limit` in the body.
          */
         post: operations["track_job_api_v1_applications_post"];
         delete?: never;
@@ -425,7 +426,11 @@ export interface paths {
         /** List Sources */
         get: operations["list_sources_api_v1_sources_get"];
         put?: never;
-        /** Create Source */
+        /**
+         * Create Source
+         * @description Add a source. You may have a limited number (409 `quota_exceeded`, with `quota` and
+         *     `limit` in the body): every source is fetched on a schedule.
+         */
         post: operations["create_source_api_v1_sources_post"];
         delete?: never;
         options?: never;
