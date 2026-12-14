@@ -67,6 +67,7 @@ job-radar/
 │   ├── db/
 │   │   ├── base.py             # Declarative base
 │   │   ├── session.py          # async engine + session dependency
+│   │   ├── engine_options.py   # connect/statement/idle time limits for every engine (API and task profiles)
 │   ├── models/                 # SQLAlchemy models (one file per entity)
 │   ├── schemas/                # Pydantic request/response/LLM-output schemas
 │   ├── routers/                # Thin HTTP layer only
@@ -160,6 +161,16 @@ job-radar/
   runs in a row in Redis. The third writes one ERROR line (`Sweep <name> has failed 3 times in a
   row (<type>)`), repeated every 12 more (about hourly), and a good run after that says it works
   again. Not noticed: a sweep that never runs, or a run killed by the hard time limit.
+- **Database time limits** (`app/db/engine_options.py`, constants, not settings): every engine
+  the API and the tasks open sets a connect timeout, a server-side `statement_timeout`, an
+  `idle_in_transaction_session_timeout` and (API only) a pool wait. API: 5 s connect, 15 s
+  statement, 30 s idle in transaction, 5 s pool. Tasks: 10 s, 60 s (the Celery soft limit), 120 s.
+  Migrations set none (a schema change can be long). A database that cannot answer (down, pool
+  empty, query cancelled, transaction ended for idling) is a 503 `database_unavailable` with
+  `Retry-After: 5` (`core/exceptions.py::handle_database_failure`); any other database error and
+  any `OSError` with no driver frame in its traceback stay a 500. Consequence for new code: **do
+  not hold a transaction open across slow work** (a request body, a subprocess, a network call);
+  commit first, as `PUT /cv` does before it reads the body.
 - **Health:** `GET /api/v1/health` is liveness and asks nothing else. `GET /api/v1/health/ready`
   (`services/readiness.py`, `tasks/readiness.py`) is readiness: the database (`SELECT 1`) and
   Redis (one PING, no retries) side by side, 2 s each; 200 or 503 `not_ready`, and `checks` holds

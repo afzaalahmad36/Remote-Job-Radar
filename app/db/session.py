@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.core.config import get_settings
+from app.db.engine_options import API, engine_options
 
 
 @lru_cache
@@ -18,9 +19,10 @@ def get_engine() -> AsyncEngine:
     "Async" means queries `await` instead of blocking the event loop; it needs an async driver,
     hence the `postgresql+asyncpg://` URL.
     """
-    # hide_parameters: an error must not carry the query's values (see app/core/logging.py).
+    # The options hide query parameters from errors (see app/core/logging.py) and set the time
+    # limits, so a down or stuck database fails a request in seconds (app/db/engine_options.py).
     return create_async_engine(
-        get_settings().database_url, pool_pre_ping=True, hide_parameters=True
+        get_settings().database_url, pool_pre_ping=True, **engine_options(API)
     )
 
 

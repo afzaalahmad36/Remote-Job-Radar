@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, get_settings
 from app.core.rate_limit import RateLimiter
 from app.models import Cv, CvFormat, User
+from app.routers import cv as cv_router
 from tests.auth_helpers import auth_headers
 from tests.cv_helpers import make_pdf, synthetic_cv_text
 
@@ -347,3 +348,28 @@ async def test_uploads_are_rate_limited_per_user(
     assert statuses == [200, 200, 429]
     assert bob_response.status_code == 200  # type: ignore[attr-defined]
     assert (await db_client.get(CV, headers=ann)).status_code == 200  # reading is not limited
+
+
+async def test_no_transaction_is_open_while_the_upload_body_is_read(
+    db_client: AsyncClient,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The database ends a transaction idle for 30 s, so a slow upload must not hold one."""
+    headers = await auth_headers(db_client)
+    open_while_reading: list[bool] = []
+    real = cv_router.read_limited_body
+
+    async def spy(request: Request, max_bytes: int) -> bytes:
+        open_while_reading.append(db_session.in_transaction())
+        return await real(request, max_bytes)
+
+    monkeypatch.setattr(cv_router, "read_limited_body", spy)
+    response = await db_client.put(
+        "/api/v1/cv",
+        content=b"Python developer\nSkills: Python",
+        headers={**headers, "Content-Type": "text/plain"},
+    )
+
+    assert response.status_code == 200
+    assert open_while_reading == [False]

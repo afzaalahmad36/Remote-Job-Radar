@@ -211,10 +211,19 @@ def test_every_database_engine_hides_query_parameters() -> None:
                 if getattr(node.func, "id", None) != "create_async_engine":
                     continue
                 found += 1
+                # Either written out, or taken from engine_options(...), which sets it (checked
+                # in tests/unit/test_engine_options.py).
                 hidden = any(
-                    k.arg == "hide_parameters"
-                    and isinstance(k.value, ast.Constant)
-                    and k.value.value is True
+                    (
+                        k.arg == "hide_parameters"
+                        and isinstance(k.value, ast.Constant)
+                        and k.value.value is True
+                    )
+                    or (
+                        k.arg is None
+                        and isinstance(k.value, ast.Call)
+                        and getattr(k.value.func, "id", None) == "engine_options"
+                    )
                     for k in node.keywords
                 )
                 if not hidden:

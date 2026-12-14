@@ -68,6 +68,11 @@ async def put_cv(
     `Content-Type: application/pdf` or `text/plain`. Only the text is kept, with emails, phone
     numbers and links masked; the file is discarded. Uploading again replaces the CV and also
     **discards any skills you edited** (they are read from the new text)."""
+    # The sign-in lookup opened a transaction. Close it before the slow part (a body that
+    # arrives over a slow link, then a PDF read of up to 10 s): the database ends a transaction
+    # that sits idle for 30 s (app/db/engine_options.py). `user` stays readable (see
+    # expire_on_commit in app/db/session.py).
+    await session.commit()
     data = await read_limited_body(request, settings.cv_max_file_bytes)
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     limits = CvLimits(
