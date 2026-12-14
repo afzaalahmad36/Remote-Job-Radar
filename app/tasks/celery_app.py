@@ -24,6 +24,8 @@ PURGE_AT_UTC = {"hour": 3, "minute": 17}  # daily, at a quiet time
 # How often the extraction sweep runs. A constant, not a setting: it is a safety net (it picks up
 # jobs whose task was lost and gives up on old ones), not something to tune per deployment.
 SWEEP_INTERVAL_SECONDS = 300
+# How often beat sends the pulse that proves beat and a worker are alive (app/tasks/heartbeat.py).
+HEARTBEAT_INTERVAL_SECONDS = 60
 
 # How long we wait on Redis before giving up, for the broker and for the lock client alike. Short,
 # so a Redis outage shows up as a quick 503 from the API instead of requests hanging; the worker
@@ -108,6 +110,12 @@ def build_config(settings: Settings) -> dict[str, Any]:
                 "schedule": float(SWEEP_INTERVAL_SECONDS),
                 "options": {"expires": SWEEP_INTERVAL_SECONDS},
             },
+            "beat-heartbeat": {
+                "task": "beat_heartbeat",
+                "schedule": float(HEARTBEAT_INTERVAL_SECONDS),
+                # A pulse that waited a whole interval is stale: the next one is due.
+                "options": {"expires": HEARTBEAT_INTERVAL_SECONDS},
+            },
             "purge-expired-refresh-tokens": {
                 "task": "purge_expired_refresh_tokens",
                 "schedule": crontab(**PURGE_AT_UTC),
@@ -140,7 +148,8 @@ class _LazyConfig(Mapping[str, Any]):
 
 # `include` makes workers import the task module on start-up, which registers the tasks.
 celery_app = Celery(
-    "job_radar", include=["app.tasks.jobs", "app.tasks.embedding", "app.tasks.matching"]
+    "job_radar",
+    include=["app.tasks.jobs", "app.tasks.embedding", "app.tasks.matching", "app.tasks.heartbeat"],
 )
 celery_app.config_from_object(_LazyConfig())
 

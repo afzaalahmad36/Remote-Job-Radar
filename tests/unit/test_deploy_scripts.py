@@ -41,6 +41,13 @@ case "$*" in
   *pg_restore*) cat > "$STUB_LOG/restored.txt"; exit 0 ;;
   *"from users"*) echo "users|2"; exit 0 ;;
   *"health/ready"*) [ -n "$STUB_API_DOWN" ] && exit 1; exit 0 ;;
+  *"exists heartbeat:beat"*) [ -n "$STUB_NO_HEARTBEAT" ] && echo 0 || echo 1; exit 0 ;;
+  *"ps -q"*) for last; do :; done; echo "cid-$last"; exit 0 ;;
+  inspect*)
+    for last; do :; done
+    if [ "cid-${STUB_UNHEALTHY:-}" = "$last" ]; then echo unhealthy; else echo healthy; fi
+    exit 0 ;;
+  *"from sources"*) echo "${STUB_SOURCES:-2|1}"; exit 0 ;;
 esac
 exit 0
 """,
@@ -304,6 +311,55 @@ def test_when_something_is_down_the_failure_ping_is_sent_and_the_system_log_is_w
     assert expected in result.stderr
     assert box.called("curl")[-1] == "https://ping.example/hc/fail"
     assert any("UNHEALTHY" in line and expected in line for line in box.called("logger"))
+
+
+@pytest.mark.parametrize(
+    ("broken", "value", "expected"),
+    [
+        ("STUB_NO_HEARTBEAT", "1", "no beat heartbeat"),
+        ("STUB_UNHEALTHY", "worker", "worker is not healthy (unhealthy)"),
+        ("STUB_UNHEALTHY", "worker-embed", "worker-embed is not healthy"),
+        ("STUB_UNHEALTHY", "web", "web is not healthy"),
+        ("STUB_SOURCES", "3|0", "ingest has stopped"),
+        ("STUB_SOURCES", "garbage", "could not read the sources table"),
+    ],
+)
+def test_stalled_background_work_is_reported_and_the_failure_ping_is_sent(
+    box: Sandbox, broken: str, value: str, expected: str
+) -> None:
+    result = box.run(
+        "health-check.sh", HEALTH_PING_URL="https://ping.example/hc", **{broken: value}
+    )
+
+    assert result.returncode == 1
+    assert expected in result.stderr
+    assert box.called("curl")[-1] == "https://ping.example/hc/fail"
+
+
+def test_no_active_sources_is_not_a_stalled_ingest(box: Sandbox) -> None:
+    result = box.run(
+        "health-check.sh", HEALTH_PING_URL="https://ping.example/hc", STUB_SOURCES="0|0"
+    )
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_the_ingest_window_is_two_intervals_and_is_read_from_the_settings(box: Sandbox) -> None:
+    box.run("health-check.sh", INGEST_INTERVAL_MINUTES="10")
+    box.run("health-check.sh", INGEST_INTERVAL_MINUTES="not-a-number")
+
+    queries = [line for line in box.called("docker") if "from sources" in line]
+    assert "interval '20 minutes'" in queries[0]
+    assert "interval '60 minutes'" in queries[1]  # unusable value: the default of 30, twice
+
+
+def test_every_problem_is_listed_not_only_the_first(box: Sandbox) -> None:
+    result = box.run(
+        "health-check.sh", STUB_NO_HEARTBEAT="1", STUB_UNHEALTHY="worker", STUB_API_DOWN="1"
+    )
+
+    for expected in ("API is not ready", "no beat heartbeat", "worker is not healthy"):
+        assert expected in result.stderr
 
 
 def test_without_a_site_name_it_is_unhealthy_and_nothing_is_asked_of_the_internet(
