@@ -54,6 +54,29 @@ describe("TrackButton", () => {
     expect((await link()).getAttribute("href")).toBe("/applications");
   });
 
+  it("says the limit is reached, in the API's words, and does not claim the job is tracked", async () => {
+    const words = "You have reached the limit of 1000 tracked jobs. Delete one to add another.";
+    fetchMock.mockResolvedValueOnce(json(409, { code: "quota_exceeded", message: words }));
+    show();
+
+    press();
+
+    expect((await screen.findByRole("alert")).textContent).toBe(words);
+    expect(screen.queryByText("You already track this job")).toBeNull();
+    expect(screen.getByRole("button").hasAttribute("disabled")).toBe(false);
+  });
+
+  it("has words of its own when a limit arrives without the API's sentence", async () => {
+    fetchMock.mockResolvedValueOnce(json(409, { code: "quota_exceeded" }));
+    show();
+
+    press();
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "You have reached a limit on your account. Delete one to add another.",
+    );
+  });
+
   it.each([
     [404, "not_found", "This job is no longer there."],
     [502, "api_unavailable", "The service is not available right now. Try again shortly."],

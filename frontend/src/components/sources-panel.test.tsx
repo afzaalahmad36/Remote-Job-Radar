@@ -120,6 +120,50 @@ describe("adding a feed", () => {
   });
 });
 
+describe("limits", () => {
+  it("says which limit was reached, in the API's words, and keeps what was typed", async () => {
+    await open();
+    const words = "You have reached the limit of 20 sources. Delete one to add another.";
+    fetchMock.mockResolvedValueOnce(json(409, { code: "quota_exceeded", message: words }));
+
+    fill("a", "https://example.com/new.rss");
+    click("Add feed");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(words);
+    expect(alert.textContent).not.toContain("already have a feed"); // a 409 that is not a duplicate
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("a");
+  });
+
+  it("keeps a duplicate feed a duplicate", async () => {
+    await open();
+    fetchMock.mockResolvedValueOnce(json(409, { code: "conflict" }));
+
+    fill("a", "https://example.com/jobs.rss");
+    click("Add feed");
+
+    expect((await screen.findByRole("alert")).textContent).toContain("already have a feed");
+  });
+
+  it("shows the notice that posts were left out as a notice, not as a failed sync", async () => {
+    const notice = "Job limit reached (5000). New posts are not stored: delete a source to make room.";
+    await open(source({ last_error: notice }));
+
+    const shown = card().getByText(notice);
+    expect(shown.getAttribute("role")).toBe("status"); // a notice, announced politely
+    expect(shown.className).toContain("amber"); // not the red of a failure
+    expect(document.body.textContent).not.toContain("Last sync failed");
+  });
+
+  it("still shows any other last_error as a failed sync", async () => {
+    await open(source({ last_error: "Timed out" }));
+
+    const shown = card().getByText("Last sync failed: Timed out");
+    expect(shown.getAttribute("role")).toBeNull();
+    expect(shown.className).toContain("rose");
+  });
+});
+
 describe("pausing and deleting", () => {
   it("pauses and resumes", async () => {
     await open(source());
@@ -216,6 +260,19 @@ describe("Sync now", () => {
 
     expect(card().getByRole("status").textContent).toContain("The sync failed.");
     expect(document.body.textContent).toContain("Last sync failed: Timed out");
+  });
+
+  it("does not call a sync that stored fewer posts a plain success", async () => {
+    const notice = "Job limit reached (5000). New posts are not stored: delete a source to make room.";
+    await sync(() =>
+      json(200, source({ last_synced_at: "2026-12-01T10:00:00Z", last_error: notice })),
+    );
+
+    await pass(SYNC_CHECK_MS);
+
+    const said = card().getByText(/^Synced, but some new posts were not stored/);
+    expect(said.textContent).toContain("your limit of stored posts is reached");
+    expect(document.body.textContent).not.toContain("New posts appear under Jobs");
   });
 
   it("does not claim a result it cannot see", async () => {

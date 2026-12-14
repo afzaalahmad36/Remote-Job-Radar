@@ -10,7 +10,7 @@ import { Pill } from "@/components/ui/pill";
 import { button, card } from "@/components/ui/styles";
 import { callOurApi } from "@/lib/browser-api";
 import { messageFor } from "@/lib/messages";
-import { feedAddress, type Source, syncTime } from "@/lib/sources";
+import { feedAddress, leftPostsOut, type Source, syncTime } from "@/lib/sources";
 
 interface Props {
   source: Source;
@@ -73,11 +73,20 @@ export function SourceCard({ source, onChange, onDeleted }: Props) {
         {source.is_active ? "Synced automatically" : "Paused: not synced automatically"} · Last
         synced: {syncTime(source.last_synced_at)}
       </p>
-      {source.last_error && (
-        <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-sm break-words text-rose-800">
-          Last sync failed: {source.last_error}
-        </p>
-      )}
+      {source.last_error &&
+        (leftPostsOut(source) ? (
+          // Not a failure: the feed was read, but some posts were not stored.
+          <p
+            role="status"
+            className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm break-words text-amber-900"
+          >
+            {source.last_error}
+          </p>
+        ) : (
+          <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-sm break-words text-rose-800">
+            Last sync failed: {source.last_error}
+          </p>
+        ))}
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <button
           type="button"

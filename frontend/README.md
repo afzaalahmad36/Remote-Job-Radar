@@ -103,6 +103,22 @@ A warm theme: a cream page, white cards, warm greys and one orange accent.
   way as the one before changes nothing on the source, so the page cannot tell it finished and says
   "No new result yet".
 
+### Limits
+
+An account may have a limited number of sources and tracked jobs, and a limited number of stored
+posts (`docs/API_EXAMPLES.md`, "Limits").
+
+- Adding a source or tracking a job past its limit is `409 quota_exceeded`. The forwarding route
+  passes the API's sentence on for these two calls only (`apiMessages` in `allowlist.ts`), because
+  it names the limit ("...the limit of 20 sources...") and is built from fixed words and numbers.
+  Every other 409 stays a plain "conflict", which `TrackButton` reads as "already tracked": so a
+  limit must never reach it as `conflict` (a test covers both).
+- When a sync leaves posts out because the stored-posts limit is reached, the API puts a notice in
+  the source's `last_error`. The card shows it as a notice, not as "Last sync failed", and a manual
+  sync says "Synced, but some new posts were not stored". The web app finds the notice by its first
+  words (`JOB_LIMIT_PREFIX`); `tests/unit/test_job_limit_notice_mirror.py` keeps them equal to the
+  API's.
+
 ## Applications
 
 - **Track** on a match or job card starts an application; a tracked card links to it.
