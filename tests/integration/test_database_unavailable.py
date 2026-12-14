@@ -15,8 +15,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.db.engine_options import API, engine_options
+from tests.network_guard import UNREACHABLE_PORT
 
-NOTHING_LISTENS = "postgresql+asyncpg://postgres:postgres@127.0.0.1:1/jobradar_test"
+# The port the network guard allows because nothing listens there: a connection is refused for
+# real. Any other low port is blocked by the guard on Linux (tests/network_guard.py).
+NOTHING_LISTENS = (
+    f"postgresql+asyncpg://postgres:postgres@127.0.0.1:{UNREACHABLE_PORT}/jobradar_test"
+)
 
 
 def _engine(url: str, **overrides: float) -> AsyncEngine:
