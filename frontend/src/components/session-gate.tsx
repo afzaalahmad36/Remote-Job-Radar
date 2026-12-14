@@ -101,6 +101,7 @@ function Waiting({ problem, onRetry }: { problem?: string; onRetry: () => void }
 
 export function SessionGate({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const path = usePathname();
   const [state, setState] = useState<State>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -139,15 +140,23 @@ export function SessionGate({ children }: { children: ReactNode }) {
           <Brand />
           <MainNav />
           <div className="ml-auto flex min-w-0 items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-full bg-linear-to-br from-amber-200 to-orange-300 text-sm font-bold text-orange-950"
+            <Link
+              href="/account"
+              aria-current={path === "/account" ? "page" : undefined}
+              className="flex min-w-0 items-center gap-2 rounded-full pr-2 hover:bg-sand"
             >
-              {state.user.email.charAt(0).toUpperCase()}
-            </span>
-            <span className="min-w-0 max-w-56 truncate text-sm text-muted" title={state.user.email}>
-              {state.user.email}
-            </span>
+              <span
+                aria-hidden="true"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-linear-to-br from-amber-200 to-orange-300 text-sm font-bold text-orange-950"
+              >
+                {state.user.email.charAt(0).toUpperCase()}
+              </span>
+              {/* Said first, and only to screen readers: the link's name must contain what is shown. */}
+              <span className="sr-only">Account: </span>
+              <span className="min-w-0 max-w-56 truncate text-sm text-muted" title={state.user.email}>
+                {state.user.email}
+              </span>
+            </Link>
             <button type="button" onClick={signOut} className={button.quiet}>
               <Icon name="signOut" />
               Sign out

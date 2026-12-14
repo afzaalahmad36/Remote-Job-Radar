@@ -47,6 +47,9 @@ describe("forwardPath", () => {
 
   it.each([
     ["POST", ["users", "me"]],
+    // Account changes end the session, so they have routes of their own (app/api/account).
+    ["POST", ["users", "me", "password"]],
+    ["DELETE", ["users", "me"]],
     ["GET", ["users"]],
     ["GET", ["users", "me", "extra"]],
     ["GET", ["users", "me", ""]],
