@@ -142,6 +142,20 @@ job-radar/
 - **Request IDs** (`app/core/request_id.py`): every response has `X-Request-ID`, made by the API
   (one sent by a client is ignored), and every log line written while the request is handled,
   Uvicorn's access and error lines included, has `request_id`. Task lines have none.
+- **Account self-service** (`routers/users.py`, `services/account_service.py`): `POST
+  /users/me/password` `{current_password, new_password}` and `DELETE /users/me` `{password}`, both
+  204 and both needing the current password again. A change stores the new hash, revokes **every**
+  refresh-token family of the user and sets `users.password_changed_at`; `get_current_user` refuses
+  an access token whose `iat` is before it (both in whole seconds, so one issued in the same second
+  before the change is still accepted: a window under a second, pinned by a test). Deletion is one
+  `DELETE FROM users`: every table with a user column cascades (a test reads the schema and fails
+  if one does not); encrypted backups keep the account until `BACKUP_KEEP_DAYS`. A wrong password is
+  `WrongPasswordError`: **403** `wrong_password` (not 401, because the web proxy treats any 401 as an
+  ended session), an `AuthenticationError` subclass so the failed-sign-in limiter below counts it
+  (same bucket as sign-in: 429 once used up). The new password may not equal the current one (422
+  `password_unchanged`, checked after the password so it cannot be probed). Passwords and emails
+  are never logged: a deletion logs the user id only. Known limit: deleting an account also deletes
+  its `llm_usage` rows, so a throwaway account could reset the daily request cap it used.
 - **Visitor's address** (`core/client_address.py`, `frontend/src/lib/server/visitor.ts`): the
   per-address auth limit uses the connection's address, unless the caller sends `X-Proxy-Secret`
   equal to `PROXY_SHARED_SECRET` with an IP in `X-Client-IP`. The web server sends both with the
@@ -198,7 +212,7 @@ job-radar/
 
 | Table | Key fields |
 |---|---|
-| `users` | id, email (stored lowercase, unique), hashed_password (argon2id), created_at |
+| `users` | id, email (stored lowercase, unique), hashed_password (argon2id), password_changed_at (NULL until the first change: an access token issued before it is refused), created_at, updated_at |
 | `refresh_tokens` | id, user_id, family_id, token_hash (SHA-256, unique), expires_at, revoked_at, created_at. One `family_id` per login; each refresh revokes the used token and issues a new one in the same family; replaying a used token revokes the whole family |
 | `cvs` | id, user_id (FK users, ON DELETE CASCADE, **unique**: one CV per user, uploading again replaces it), text (the CV as text, after emails, phones and links were masked; the uploaded file is never stored), source_format (enum `pdf`/`text`), page_count (PDFs), char_count, content_hash (SHA-256 of `text`), skills (array, at most 100 names of at most 50 characters; read from the text on upload, then editable), skills_edited (false while the list is the extractor's, true once the user saved their own; a new upload resets both), created_at, updated_at. Built. embedding `vector(384)` with embedding_model, embedding_text_hash and embedded_at (the same four columns as `jobs`; see "Embeddings"). Built. Personal data: never sent to a hosted provider, never logged, a custom `__repr__` hides the text. `DELETE /cv` deletes the row. |
 | `sources` | id, user_id (FK users, ON DELETE CASCADE, indexed), type (`telegram`/`rss`), name, config (JSONB; RSS requires `url`, unknown keys rejected), is_active, last_synced_at (last successful sync), etag + last_modified (conditional-GET validators), last_error (short, sanitized reason the last sync failed; NULL after a success). A user only ever sees their own sources (others' are 404, never 403). A user cannot have two RSS sources with the same normalized URL (lowercase host, no default port, trailing slash or fragment): 409 `duplicate_source`, checked in the service, not by a DB constraint. Prefer `is_active=false` over deleting: deleting a source cascades to its jobs |

@@ -31,6 +31,20 @@ class LoginCreate(BaseModel):
     password: Annotated[str, Field(max_length=128)]
 
 
+class PasswordChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # No rules on the current one: a wrong guess is a 403, not a 422 that hints at them.
+    current_password: Annotated[str, Field(max_length=128)]
+    new_password: Password
+
+
+class AccountDelete(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: Annotated[str, Field(max_length=128)]
+
+
 class RefreshCreate(BaseModel):
     refresh_token: Annotated[str, Field(max_length=256)]
 
