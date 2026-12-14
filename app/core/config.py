@@ -30,6 +30,9 @@ class Settings(BaseSettings):
 
     env: Literal["development", "test", "production"] = "development"
     database_url: str
+    # Only for running migrations (alembic): a role that may change the schema, so the running
+    # application's DATABASE_URL can be one that may not. Empty: migrations use DATABASE_URL.
+    migration_database_url: str = ""
     redis_url: str
     # SecretStr hides the value in repr() and logs; call .get_secret_value() to read it.
     secret_key: SecretStr
@@ -218,6 +221,16 @@ class Settings(BaseSettings):
         passwords = {url.password, url.query.get("password")}  # a driver accepts either place
         if passwords & DEFAULT_DATABASE_PASSWORDS:
             raise ValueError("DATABASE_URL must not use an example password in production")
+        if self.migration_database_url:
+            try:
+                migration_url = make_url(self.migration_database_url)
+            except (ArgumentError, ValueError):
+                raise ValueError("MIGRATION_DATABASE_URL is not a valid database URL") from None
+            migration_passwords = {migration_url.password, migration_url.query.get("password")}
+            if migration_passwords & DEFAULT_DATABASE_PASSWORDS:
+                raise ValueError(
+                    "MIGRATION_DATABASE_URL must not use an example password in production"
+                )
         return self
 
     @model_validator(mode="after")
@@ -248,6 +261,11 @@ class Settings(BaseSettings):
                     "in production"
                 )
         return self
+
+    @property
+    def schema_database_url(self) -> str:
+        """Where `alembic` connects: the migration role if one is set, else DATABASE_URL."""
+        return self.migration_database_url or self.database_url
 
     @property
     def registration_open(self) -> bool:

@@ -6,6 +6,12 @@ requirement (this file grows with the project). Items that are already automatic
 
 ## 1. Database (PostgreSQL 16 with pgvector)
 
+- [ ] **Roles.** The production stack (`docker-compose.prod.yml`) runs the application as a role
+      that may only read and write rows, and migrations as a separate owner role; see
+      `docs/PRODUCTION_SERVER.md`, "Database roles". On any other host, make the same split with
+      `deploy/postgres/roles.sql` and `grants.sql`, and set `MIGRATION_DATABASE_URL` for
+      `alembic` (it falls back to `DATABASE_URL`). The `vector` extension must then be created by
+      an administrator first (below), because the owner role may not.
 - [ ] **The role that runs migrations can create the `vector` extension.** Migration
       `c3d1a7e95b20` runs `CREATE EXTENSION IF NOT EXISTS vector`. pgvector is **not** a
       "trusted" extension, so an ordinary role fails with

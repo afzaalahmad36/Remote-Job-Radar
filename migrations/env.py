@@ -2,7 +2,7 @@ import asyncio
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import pool
+from sqlalchemy import pool, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -20,9 +20,33 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
+APP_ROLE = "jobradar_app"  # the role of the running application, see deploy/postgres/grants.sql
+
+
 def get_url() -> str:
-    """The database to migrate: an explicit `sqlalchemy.url` (tests set one) or DATABASE_URL."""
-    return config.get_main_option("sqlalchemy.url") or get_settings().database_url
+    """The database to migrate: an explicit `sqlalchemy.url` (tests set one), else
+    MIGRATION_DATABASE_URL (a role that may change the schema), else DATABASE_URL."""
+    explicit = config.get_main_option("sqlalchemy.url")
+    if explicit:  # read no settings at all, so a test needs no environment
+        return explicit
+    return get_settings().schema_database_url
+
+
+def keep_migration_history_read_only(connection: Connection) -> None:
+    """Take `alembic_version` away from the application's role, if that role exists.
+
+    The default privileges set for the owner (deploy/postgres/grants.sql) give the application
+    every table a migration creates, this one included, and it has no business editing the record
+    of which migrations ran. Without that role (local development, CI) this does nothing.
+    """
+    connection.execute(
+        text(
+            "DO $$ BEGIN "
+            f"IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{APP_ROLE}') THEN "
+            f"REVOKE ALL ON alembic_version FROM {APP_ROLE}; "
+            "END IF; END $$"
+        )
+    )
 
 
 def run_migrations_offline() -> None:
@@ -44,6 +68,7 @@ def do_run_migrations(connection: Connection) -> None:
 
     with context.begin_transaction():
         context.run_migrations()
+        keep_migration_history_read_only(connection)
 
 
 async def run_async_migrations() -> None:

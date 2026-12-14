@@ -37,6 +37,7 @@ echo "$*" >> "$STUB_LOG/docker.log"
 case "$*" in
   *pg_dump*) [ -n "$STUB_DUMP_FAIL" ] && exit 1; echo "PGDUMP-DATA"; exit 0 ;;
   *"from pg_database"*) [ -n "$STUB_DB_EXISTS" ] && echo 1; exit 0 ;;
+  *"-f -"*) cat > "$STUB_LOG/grants.sql"; [ -n "$STUB_GRANTS_FAIL" ] && exit 1; exit 0 ;;
   *pg_restore*) cat > "$STUB_LOG/restored.txt"; exit 0 ;;
   *"from users"*) echo "users|2"; exit 0 ;;
   *"health/ready"*) [ -n "$STUB_API_DOWN" ] && exit 1; exit 0 ;;
@@ -222,6 +223,36 @@ def test_a_restore_decrypts_here_and_restores_into_a_new_database(box: Sandbox) 
     assert "create database jobradar_restored" in calls
     assert PRIVATE_KEY not in calls  # the key never went to the server
     assert f"-d -i {key.as_posix()}" in box.called("age")[-1]
+
+
+def test_a_restore_applies_the_roles_and_grants_to_the_new_database(box: Sandbox) -> None:
+    key, dump = box.root / "key.txt", box.root / "x.dump.age"
+    key.write_text(PRIVATE_KEY, encoding="utf-8")
+    dump.write_text("ENC(PGDUMP-DATA)", encoding="utf-8")
+
+    result = box.run("restore.sh", "--identity", key.as_posix(), dump.as_posix())
+
+    assert result.returncode == 0, result.stderr
+    calls = box.called("docker")
+    grants = [c for c in calls if "-d jobradar_restored" in c and "-f -" in c]
+    assert len(grants) == 1 and "-U postgres" in grants[0]
+    assert calls.index(grants[0]) > next(i for i, c in enumerate(calls) if "pg_restore" in c)
+    sent = (box.log / "grants.sql").read_text(encoding="utf-8")
+    assert sent == (DEPLOY / "postgres" / "grants.sql").read_text(encoding="utf-8")
+
+
+def test_a_restore_whose_grants_fail_removes_the_new_database(box: Sandbox) -> None:
+    key, dump = box.root / "key.txt", box.root / "x.dump.age"
+    key.write_text(PRIVATE_KEY, encoding="utf-8")
+    dump.write_text("ENC(PGDUMP-DATA)", encoding="utf-8")
+
+    result = box.run(
+        "restore.sh", "--identity", key.as_posix(), dump.as_posix(), STUB_GRANTS_FAIL="1"
+    )
+
+    assert result.returncode != 0
+    assert "restored into" not in result.stdout
+    assert "drop database if exists jobradar_restored" in "\n".join(box.called("docker"))
 
 
 def test_a_restore_refuses_an_existing_database_and_a_bad_name(box: Sandbox) -> None:
