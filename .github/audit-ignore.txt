@@ -1,0 +1,11 @@
+# Advisories the dependency audit (.github/workflows/security.yml) is told to accept.
+#
+# The default is to FIX: bump the package (`uv lock --upgrade-package NAME`). Accept one only when
+# the vulnerable code cannot be reached here AND no fixed version exists yet. One per line:
+#
+#   ADVISORY-ID | why it does not apply here | review by YYYY-MM-DD
+#
+# A line without a reason or a date, or whose date has passed, FAILS the audit: an accepted advisory
+# must be looked at again, not forgotten. (npm has no such list: fix it, or move the dependency.)
+#
+# Empty on purpose: nothing is accepted today.
