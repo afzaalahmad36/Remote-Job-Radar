@@ -115,6 +115,51 @@ Levels: `intern junior mid senior lead principal`. Policies: `remote hybrid onsi
 together (`422` otherwise). The notes are personal data: emails, phone numbers and links in them
 are masked like in a CV, and they are never logged or sent to a model.
 
+## Limits: what one user may own and how fast one may write
+
+| Limit | Default (setting) | When it is reached |
+|---|---|---|
+| sources | 20 (`MAX_SOURCES_PER_USER`) | `POST /sources`: `409 quota_exceeded` |
+| tracked jobs | 1,000 (`MAX_APPLICATIONS_PER_USER`) | `POST /applications`: `409 quota_exceeded` |
+| stored posts | 5,000 (`MAX_JOBS_PER_USER`) | new posts are not stored; the source's `last_error` says so |
+| writes | 60 a minute (`WRITE_RATE_LIMIT_*`) | `429 rate_limited` with `Retry-After` |
+
+```json
+{"detail": "You have reached the limit of 20 sources. Delete one to add another.",
+ "code": "quota_exceeded", "quota": "sources", "limit": 20}
+```
+
+`quota` is `sources` or `applications`, so a client can say which. Deleting one makes room (a
+paused source still counts). Nothing is ever deleted to make room, and lowering a limit leaves
+what a user already has. The write limit covers sources, applications, preferences and skills,
+in one bucket per user; reading is never limited, and syncs, extraction retries, re-scores and CV
+uploads have buckets of their own. The post limit counts all of a user's sources together and
+can be passed by at most what one feed brings, when two of them are fetched at the same moment.
+
+## Your account: change the password, delete the account
+
+```bash
+# Change the password. Every session ends (this one too): sign in again afterwards.
+curl -s -X POST "$BASE/users/me/password" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"current_password": "correct-horse-battery", "new_password": "a-brand-new-passphrase"}'
+# 204 No Content
+
+# Delete the account and everything it owns. Needs the password; there is no undo.
+curl -s -X DELETE "$BASE/users/me" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"password": "a-brand-new-passphrase"}'
+# 204 No Content
+```
+
+A wrong password is `403 wrong_password`, **not** a 401 (a client that treats 401 as "the session is
+over" would sign you out for a typo). Wrong passwords count against the same limit as failed
+sign-ins (`429 rate_limited` once it is used up, even for the right password). A new password equal
+to the current one is `422 password_unchanged`; the rules for a new password are the same as at
+sign-up (8 to 128 characters). Deleting removes the sources and their jobs, the CV, preferences,
+matches and applications at once. Encrypted backups made earlier still hold the account until they
+expire (`BACKUP_KEEP_DAYS`, 7 by default).
+
 ## Applications: track the jobs you apply for
 
 A job nobody has acted on is "new" (it has no application). Tracking one creates an application

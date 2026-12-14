@@ -40,7 +40,7 @@ export function TrackButton({ jobId, title, applicationId, status }: Props) {
     else if (result.kind === "ok") setCreated(result.data);
     else if (result.code === "conflict") setElsewhere(true);
     else if (result.code === "not_found") setProblem("This job is no longer there.");
-    else setProblem(messageFor(result.code));
+    else setProblem(messageFor(result.code, result.message)); // a limit says which and how many
   }
 
   return (

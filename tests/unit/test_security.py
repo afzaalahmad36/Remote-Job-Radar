@@ -9,6 +9,7 @@ import pytest
 from app.core.exceptions import AuthenticationError
 from app.core.security import (
     create_access_token,
+    decode_access_claims,
     decode_access_token,
     generate_refresh_token,
     hash_password,
@@ -56,6 +57,29 @@ def test_access_token_round_trip() -> None:
     token = create_access_token(user_id, SECRET, expires_minutes=5)
 
     assert decode_access_token(token, SECRET) == user_id
+
+
+def test_the_claims_hold_the_user_and_the_issue_time_in_whole_seconds() -> None:
+    user_id = uuid.uuid4()
+    issued = (datetime.now(UTC) - timedelta(seconds=30)).replace(microsecond=900_000)
+
+    claims = decode_access_claims(
+        create_access_token(user_id, SECRET, expires_minutes=5, now=issued), SECRET
+    )
+
+    assert claims.user_id == user_id
+    assert claims.issued_at == int(issued.timestamp())  # the fraction is dropped by the format
+    assert isinstance(claims.issued_at, int)
+
+
+def test_a_token_with_a_bad_issue_time_is_rejected_not_a_server_error() -> None:
+    import jwt
+
+    payload = {"sub": str(uuid.uuid4()), "type": "access", "iat": "yesterday", "exp": 9999999999}
+    token = jwt.encode(payload, SECRET, algorithm="HS256")
+
+    with pytest.raises(AuthenticationError):
+        decode_access_claims(token, SECRET)
 
 
 def test_expired_access_token_is_rejected() -> None:

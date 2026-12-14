@@ -39,7 +39,17 @@ def test_it_is_its_own_project_with_exactly_these_services(
     compose: dict[str, Any], services: dict[str, Any]
 ) -> None:
     assert compose["name"] == "remote-job-radar-prod"
-    assert set(services) == {"db", "redis", "api", "worker", "worker-embed", "beat", "web", "caddy"}
+    assert set(services) == {
+        "db",
+        "redis",
+        "migrate",
+        "api",
+        "worker",
+        "worker-embed",
+        "beat",
+        "web",
+        "caddy",
+    }
     assert all("container_name" not in service for service in services.values())
 
 
@@ -84,7 +94,14 @@ def test_app_services_are_pinned_to_production_without_a_model(
 def test_no_secret_has_a_default(compose: dict[str, Any]) -> None:
     """`${NAME:-x}` would let a forgotten setting fall back to a value that is in the repository."""
     text = (ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8")
-    secrets = ("DB_PASSWORD", "REDIS_PASSWORD", "PROXY_SHARED_SECRET", "SITE_ADDRESS")
+    secrets = (
+        "DB_PASSWORD",
+        "OWNER_DB_PASSWORD",
+        "APP_DB_PASSWORD",
+        "REDIS_PASSWORD",
+        "PROXY_SHARED_SECRET",
+        "SITE_ADDRESS",
+    )
 
     for name in secrets:
         assert f"${{{name}:?" in text  # required
@@ -112,8 +129,70 @@ def test_the_database_is_not_published_and_its_password_is_required(
 ) -> None:
     assert "ports" not in services["db"]
     assert services["db"]["environment"]["POSTGRES_PASSWORD"].startswith("${DB_PASSWORD:?")
+    assert services["db"]["environment"]["OWNER_DB_PASSWORD"].startswith("${OWNER_DB_PASSWORD:?")
+    assert services["db"]["environment"]["APP_DB_PASSWORD"].startswith("${APP_DB_PASSWORD:?")
+
+
+def test_the_running_application_connects_as_the_restricted_role_never_the_superuser(
+    services: dict[str, Any],
+) -> None:
     for name in APP_SERVICES:
-        assert services[name]["environment"]["DATABASE_URL"].count("${DB_PASSWORD:?") == 1
+        url = services[name]["environment"]["DATABASE_URL"]
+
+        assert url.startswith("postgresql+asyncpg://jobradar_app:${APP_DB_PASSWORD:?"), name
+        assert "postgres:" not in url.split("@")[0] and "jobradar_owner" not in url, name
+        assert "MIGRATION_DATABASE_URL" not in services[name]["environment"], name
+
+
+def test_only_the_migrate_service_has_the_owner_role_and_it_runs_once_then_stops(
+    services: dict[str, Any],
+) -> None:
+    migrate = services["migrate"]
+    url = migrate["environment"]["MIGRATION_DATABASE_URL"]
+
+    assert url.startswith("postgresql+asyncpg://jobradar_owner:${OWNER_DB_PASSWORD:?")
+    assert migrate["command"] == ["alembic", "upgrade", "head"]
+    assert migrate["restart"] == "no"  # a one-shot: it must not be started again when it exits
+    assert "ports" not in migrate
+    holders = [
+        n for n, s in services.items() if "MIGRATION_DATABASE_URL" in s.get("environment", {})
+    ]
+    assert holders == ["migrate"]
+
+
+def test_the_api_waits_for_the_migrations_and_does_not_run_them_itself(
+    services: dict[str, Any],
+) -> None:
+    api = services["api"]
+
+    assert api["depends_on"]["migrate"] == {"condition": "service_completed_successfully"}
+    assert api["command"][0] == "uvicorn" and "alembic" not in " ".join(api["command"])
+    assert "--no-proxy-headers" in api["command"]  # as the image's own command has it
+
+
+@pytest.mark.parametrize("name", [*APP_SERVICES, "migrate"])
+def test_the_passwords_of_the_other_roles_are_emptied_in_every_app_container(
+    services: dict[str, Any], name: str
+) -> None:
+    """`env_file: .env.prod` would otherwise put them in the container's environment."""
+    env = services[name]["environment"]
+
+    assert services[name]["env_file"] == ".env.prod"
+    assert env["DB_PASSWORD"] == "" and env["OWNER_DB_PASSWORD"] == ""
+    assert env["APP_DB_PASSWORD"] == ""
+
+
+def test_the_database_runs_the_role_setup_once_from_read_only_folders(
+    services: dict[str, Any],
+) -> None:
+    volumes = services["db"]["volumes"]
+
+    assert "./deploy/postgres/init:/docker-entrypoint-initdb.d:ro" in volumes
+    assert "./deploy/postgres:/opt/jobradar-db:ro" in volumes
+    assert (ROOT / "deploy" / "postgres" / "init" / "10-roles.sh").is_file()
+    assert "/opt/jobradar-db/grants.sql" in (
+        ROOT / "deploy" / "postgres" / "init" / "10-roles.sh"
+    ).read_text(encoding="utf-8")
 
 
 def test_the_web_server_trusts_exactly_one_proxy_and_gets_no_env_file(
@@ -137,7 +216,8 @@ def test_every_service_restarts_and_keeps_a_small_log_and_has_a_memory_limit(
     services: dict[str, Any],
 ) -> None:
     for name, service in services.items():
-        assert service["restart"] == "unless-stopped", name
+        # `migrate` is a one-shot: restarting it would run the migrations again after it exited
+        assert service["restart"] == ("no" if name == "migrate" else "unless-stopped"), name
         assert service["logging"]["options"] == {"max-size": "10m", "max-file": "3"}, name
         assert str(service["mem_limit"]).endswith("m"), name
 
@@ -154,7 +234,6 @@ def test_one_beat_and_the_images_are_built_for_the_model(services: dict[str, Any
 
     assert beats == ["beat"]
     assert services["api"]["build"]["args"]["EMBEDDING_MODEL_DOWNLOAD"] == "1"
-    assert "command" not in services["api"]  # the image's own command migrates, then serves
 
 
 def test_caddy_overwrites_the_forwarded_address_and_strips_the_internal_headers(
@@ -191,6 +270,8 @@ def test_the_example_env_file_holds_placeholders_only_and_production_refuses_it(
         "SITE_ADDRESS",
         "SECRET_KEY",
         "DB_PASSWORD",
+        "OWNER_DB_PASSWORD",
+        "APP_DB_PASSWORD",
         "REDIS_PASSWORD",
         "PROXY_SHARED_SECRET",
         "REGISTRATION_ENABLED",

@@ -47,6 +47,28 @@ class AuthenticationError(DomainError):
         super().__init__(detail, headers={"WWW-Authenticate": "Bearer"})
 
 
+class WrongPasswordError(AuthenticationError):
+    """The signed-in user gave the wrong current password (to change it, or to delete the account).
+
+    An AuthenticationError, so the failed-sign-in limiter counts it, but a **403**, not a 401, and
+    without `WWW-Authenticate`: the web app treats a 401 as "the session is over" and would sign
+    the user out for a typo.
+    """
+
+    status_code = 403
+    code = "wrong_password"
+
+    def __init__(self) -> None:
+        DomainError.__init__(self, "The password is not correct.")
+
+
+class PasswordUnchangedError(DomainError):
+    """The new password is the current one."""
+
+    status_code = 422
+    code = "password_unchanged"
+
+
 class RegistrationClosedError(DomainError):
     """Sign-up is switched off (REGISTRATION_ENABLED=false). The same answer for every request."""
 
@@ -86,6 +108,19 @@ class AlreadyTrackedError(ConflictError):
     def __init__(self, application_id: uuid.UUID) -> None:
         super().__init__(
             "You already track this job.", extra={"application_id": str(application_id)}
+        )
+
+
+class QuotaExceededError(ConflictError):
+    """The user already owns as many of something as is allowed. The body names which one and
+    the limit (`quota`, `limit`), so a client can say so. Nothing is deleted to make room."""
+
+    code = "quota_exceeded"
+
+    def __init__(self, quota: str, limit: int, noun: str) -> None:
+        super().__init__(
+            f"You have reached the limit of {limit} {noun}. Delete one to add another.",
+            extra={"quota": quota, "limit": limit},
         )
 
 

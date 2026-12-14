@@ -47,6 +47,9 @@ describe("forwardPath", () => {
 
   it.each([
     ["POST", ["users", "me"]],
+    // Account changes end the session, so they have routes of their own (app/api/account).
+    ["POST", ["users", "me", "password"]],
+    ["DELETE", ["users", "me"]],
     ["GET", ["users"]],
     ["GET", ["users", "me", "extra"]],
     ["GET", ["users", "me", ""]],
@@ -70,6 +73,14 @@ describe("forwardPath", () => {
     ["GET", ["health"]],
   ])("refuses %s %j", (method, segments) => {
     expect(forwardPath(method, segments)).toBeNull();
+  });
+
+  it("shows the API's sentence for a limit on exactly the two calls that can hit one", () => {
+    const withSentence = FORWARD_RULES.filter((rule) =>
+      rule.body?.apiMessages?.includes("quota_exceeded"),
+    ).map((rule) => `${rule.method} ${rule.path}`);
+
+    expect(withSentence).toEqual(["POST /api/v1/sources", "POST /api/v1/applications"]);
   });
 
   it("accepts a UUID where the path has a parameter, in either letter case", () => {
@@ -151,15 +162,14 @@ describe("request bodies", () => {
     ]);
   });
 
-  it("let the API's message through for CV upload errors only", () => {
+  it("let the API's message through for CV upload errors and for limits only", () => {
+    // A new entry here must be a code whose message the API builds from fixed phrases.
     const withMessages = FORWARD_RULES.filter((rule) => rule.body?.apiMessages);
 
-    expect(withMessages.map((rule) => rule.path)).toEqual(["/api/v1/cv"]);
-    expect(withMessages[0]!.body!.apiMessages).toEqual([
-      "cv_too_large",
-      "cv_unsupported_type",
-      "cv_unreadable",
-      "cv_busy",
+    expect(withMessages.map((rule) => [rule.method, rule.path, rule.body!.apiMessages])).toEqual([
+      ["PUT", "/api/v1/cv", ["cv_too_large", "cv_unsupported_type", "cv_unreadable", "cv_busy"]],
+      ["POST", "/api/v1/sources", ["quota_exceeded"]],
+      ["POST", "/api/v1/applications", ["quota_exceeded"]],
     ]);
   });
 });

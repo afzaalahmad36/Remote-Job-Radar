@@ -51,7 +51,7 @@ job-radar/
 ├── docker-compose.demo.yml     # overlay: a second copy of the stack for a tunnel demo (docs/DEMO_TUNNEL.md)
 ├── docker-compose.prod.yml     # standalone stack for one Linux server with Caddy; NOT deployed (docs/PRODUCTION_SERVER.md)
 ├── .env.prod.example           # placeholders for it; the real .env.prod is git-ignored
-├── deploy/                     # caddy/Caddyfile, backup.sh (age, public keys only), restore.sh, health-check.sh
+├── deploy/                     # caddy/Caddyfile, postgres/ (roles.sql, grants.sql, init/10-roles.sh), backup.sh (age, public keys only), restore.sh, health-check.sh
 ├── Dockerfile
 ├── .env.example
 ├── .env.demo.example           # placeholders for the demo stack; the real .env.demo is git-ignored
@@ -124,7 +124,7 @@ job-radar/
 │   ├── conftest.py
 │   └── *_helpers.py, fakes.py  # shared setup and test doubles
 ├── scripts/                    # manual CLI helpers: try_extraction, eval_label, eval_*, recompute_extractions, calibrate_similarity, eval_match_sheet / eval_match_label / eval_match_score (the matching evaluation, docs/MATCHING.md section 10), seed_demo (never run by CI or app code; the web-e2e CI job does run seed_demo), create_user (makes or deletes one account by hand when sign-up is closed: random password printed once, refuses `ENV=production` without `--allow-production`, writes only to a database named `jobradar`), export_openapi (writes frontend/openapi.json; a test fails if it is stale), plus check_no_cv_files (rejects CV files and database dumps; run by pre-commit and by a test) and db_guard (the one place a script opens a database engine)
-└── frontend/                   # Next.js app (Phase 6: sign-in, matches, jobs, sources, CV, skills and preferences; Phase 5: the applications board; its own Dockerfile and the Compose service `web`; see frontend/README.md). src/lib/matches/explain.ts mirrors app/matching/reasons.py by hand. The browser never calls the API: src/lib/server/ holds tokens, refresh and the forwarding allow-list
+└── frontend/                   # Next.js app (Phase 6: sign-in, matches, jobs, sources, CV, skills, preferences and the account page (change password, delete account: own routes under src/app/api/account, because they clear the cookies); Phase 5: the applications board; its own Dockerfile and the Compose service `web`; see frontend/README.md). src/lib/matches/explain.ts mirrors app/matching/reasons.py by hand. The browser never calls the API: src/lib/server/ holds tokens, refresh and the forwarding allow-list
 ```
 
 ---
@@ -143,6 +143,39 @@ job-radar/
 - **Request IDs** (`app/core/request_id.py`): every response has `X-Request-ID`, made by the API
   (one sent by a client is ignored), and every log line written while the request is handled,
   Uvicorn's access and error lines included, has `request_id`. Task lines have none.
+- **Quotas** (`app/core/quotas.py`, `services/quota_service.py`; settings `MAX_SOURCES_PER_USER` 20,
+  `MAX_APPLICATIONS_PER_USER` 1,000, `MAX_JOBS_PER_USER` 5,000, `WRITE_RATE_LIMIT_ATTEMPTS` /
+  `_WINDOW_SECONDS` 60 / 60): `POST /sources` and `POST /applications` past the limit are **409
+  `quota_exceeded`** with `quota` and `limit` in the body. The count and the insert are one step,
+  under `FOR NO KEY UPDATE` on the user's row (not `FOR UPDATE`, which would block the foreign-key
+  checks of other inserts), so concurrent requests cannot both pass (tested with real
+  transactions). A paused source counts. Ingestion stores a user's posts up to the job limit: posts
+  already stored use no room, the newest of the new ones that fit are kept, the rest are left out
+  and the source's `last_error` carries `JOB_LIMIT_NOTICE` (the sync still counts as a success);
+  two of one user's sources fetched at the same moment may pass the limit by up to a feed's worth.
+  Nothing is ever deleted to make room, and lowering a limit deletes nothing. The web app shows the
+  API's own sentence for `quota_exceeded` on the two calls that can hit one (`apiMessages`), never
+  as "conflict" (which the Track button reads as "already tracked"), and shows `JOB_LIMIT_NOTICE`
+  on a source as a notice, found by its first words (a test keeps the two sides equal). Services take a
+  `Quotas` whose defaults equal the settings' defaults, so forgetting to pass it is safe, not
+  unlimited. Every POST/PUT/PATCH/DELETE has a rate limit; a test reads the routers and fails for
+  a new write without one (it must also find at least 20 routes: FastAPI keeps included routes
+  private, and an earlier version of the guard checked nothing). Retention (deleting old posts)
+  is not built: it needs a rule about posts still in a feed's window.
+- **Account self-service** (`routers/users.py`, `services/account_service.py`): `POST
+  /users/me/password` `{current_password, new_password}` and `DELETE /users/me` `{password}`, both
+  204 and both needing the current password again. A change stores the new hash, revokes **every**
+  refresh-token family of the user and sets `users.password_changed_at`; `get_current_user` refuses
+  an access token whose `iat` is before it (both in whole seconds, so one issued in the same second
+  before the change is still accepted: a window under a second, pinned by a test). Deletion is one
+  `DELETE FROM users`: every table with a user column cascades (a test reads the schema and fails
+  if one does not); encrypted backups keep the account until `BACKUP_KEEP_DAYS`. A wrong password is
+  `WrongPasswordError`: **403** `wrong_password` (not 401, because the web proxy treats any 401 as an
+  ended session), an `AuthenticationError` subclass so the failed-sign-in limiter below counts it
+  (same bucket as sign-in: 429 once used up). The new password may not equal the current one (422
+  `password_unchanged`, checked after the password so it cannot be probed). Passwords and emails
+  are never logged: a deletion logs the user id only. Known limit: deleting an account also deletes
+  its `llm_usage` rows, so a throwaway account could reset the daily request cap it used.
 - **Visitor's address** (`core/client_address.py`, `frontend/src/lib/server/visitor.ts`): the
   per-address auth limit uses the connection's address, unless the caller sends `X-Proxy-Secret`
   equal to `PROXY_SHARED_SECRET` with an IP in `X-Client-IP`. The web server sends both with the
@@ -172,6 +205,20 @@ job-radar/
   any `OSError` with no driver frame in its traceback stay a 500. Consequence for new code: **do
   not hold a transaction open across slow work** (a request body, a subprocess, a network call);
   commit first, as `PUT /cv` does before it reads the body.
+- **Database roles** (production stack only, `deploy/postgres/`): `postgres` (superuser, reachable
+  only through the db container's own socket: `pg_hba.conf` rejects it over the network),
+  `jobradar_owner` (owns the schema; used only by the one-shot `migrate` service through
+  `MIGRATION_DATABASE_URL`) and `jobradar_app` (what api, worker, worker-embed and beat connect as:
+  rows only, no DDL, no `COPY PROGRAM`, no access to `alembic_version`, `jobradar` database only).
+  Created once, when the data folder is new, by `init/10-roles.sh` (`roles.sql` + `grants.sql`, one
+  source of truth that `tests/integration/test_database_roles.py` also runs). `grants.sql` is
+  idempotent and `deploy/restore.sh` re-applies it, because grants belong to one database.
+  `migrations/env.py` takes `sqlalchemy.url`, else `MIGRATION_DATABASE_URL`, else `DATABASE_URL`
+  (`Settings.schema_database_url`), and revokes `alembic_version` from `jobradar_app` when that
+  role exists. `env_file` would give every container every secret, so the compose file empties
+  `DB_PASSWORD`, `OWNER_DB_PASSWORD` and `APP_DB_PASSWORD` in each. Local Compose, the demo stack
+  and CI still use the superuser (they are not exposed and the tests need DDL). **A new migration
+  that needs a superuser (an extension) must be run by hand as `postgres`.**
 - **Background liveness** (`app/tasks/heartbeat.py`): beat sends `beat_heartbeat` every 60 s, a
   main-queue worker runs it and writes the Redis key `heartbeat:beat` with a 5-minute expiry, so the
   key exists only while beat AND a worker are alive. It is not part of `/health/ready` (a stalled
@@ -205,7 +252,7 @@ job-radar/
 
 | Table | Key fields |
 |---|---|
-| `users` | id, email (stored lowercase, unique), hashed_password (argon2id), created_at |
+| `users` | id, email (stored lowercase, unique), hashed_password (argon2id), password_changed_at (NULL until the first change: an access token issued before it is refused), created_at, updated_at |
 | `refresh_tokens` | id, user_id, family_id, token_hash (SHA-256, unique), expires_at, revoked_at, created_at. One `family_id` per login; each refresh revokes the used token and issues a new one in the same family; replaying a used token revokes the whole family |
 | `cvs` | id, user_id (FK users, ON DELETE CASCADE, **unique**: one CV per user, uploading again replaces it), text (the CV as text, after emails, phones and links were masked; the uploaded file is never stored), source_format (enum `pdf`/`text`), page_count (PDFs), char_count, content_hash (SHA-256 of `text`), skills (array, at most 100 names of at most 50 characters; read from the text on upload, then editable), skills_edited (false while the list is the extractor's, true once the user saved their own; a new upload resets both), created_at, updated_at. Built. embedding `vector(384)` with embedding_model, embedding_text_hash and embedded_at (the same four columns as `jobs`; see "Embeddings"). Built. Personal data: never sent to a hosted provider, never logged, a custom `__repr__` hides the text. `DELETE /cv` deletes the row. |
 | `sources` | id, user_id (FK users, ON DELETE CASCADE, indexed), type (`telegram`/`rss`), name, config (JSONB; RSS requires `url`, unknown keys rejected), is_active, last_synced_at (last successful sync), etag + last_modified (conditional-GET validators), last_error (short, sanitized reason the last sync failed; NULL after a success). A user only ever sees their own sources (others' are 404, never 403). A user cannot have two RSS sources with the same normalized URL (lowercase host, no default port, trailing slash or fragment): 409 `duplicate_source`, checked in the service, not by a DB constraint. Prefer `is_active=false` over deleting: deleting a source cascades to its jobs |
@@ -681,6 +728,9 @@ uv run python -m scripts.try_extraction --ping --ping-level 1 --allow-provider
 DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/jobradar
 # Tests use this and never DATABASE_URL; the database must be named jobradar_test or the run aborts.
 TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/jobradar_test
+# Only for `alembic`: a role that may change the schema, so DATABASE_URL can be one that may not
+# (the production stack does this). Empty: migrations use DATABASE_URL.
+MIGRATION_DATABASE_URL=
 REDIS_URL=redis://localhost:6379/0
 # In production the app refuses to start if SECRET_KEY is "change-me" or shorter than 32 chars, if
 # DATABASE_URL uses an example password, or if CORS_ORIGINS holds "*" or anything not https, or

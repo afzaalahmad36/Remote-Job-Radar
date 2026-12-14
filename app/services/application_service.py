@@ -18,11 +18,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 from app.core.exceptions import AlreadyTrackedError, NotFoundError
+from app.core.quotas import DEFAULT_QUOTAS, Quotas
 from app.models import Application, ApplicationEvent, ApplicationStatus, Job, JobMatch
 from app.schemas.application import ApplicationUpdate
 from app.schemas.pagination import PageParams
 from app.services.application_snapshot import refresh_snapshots
 from app.services.job_service import get_owned_job
+from app.services.quota_service import ensure_application_room
 
 
 @dataclass(frozen=True)
@@ -61,15 +63,21 @@ class ApplicationDetail:
 
 
 async def create_application(
-    session: AsyncSession, user_id: uuid.UUID, job_id: uuid.UUID, status: ApplicationStatus
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    job_id: uuid.UUID,
+    status: ApplicationStatus,
+    quotas: Quotas = DEFAULT_QUOTAS,
 ) -> ApplicationDetail:
     """Start tracking one of the user's jobs, and record the first event.
 
-    Raises NotFoundError for a job that is not the user's, and AlreadyTrackedError (carrying the
-    existing application's id) when the job is tracked already. The unique constraint is what
+    Raises NotFoundError for a job that is not the user's, QuotaExceededError when they already
+    track `quotas.max_applications`, and AlreadyTrackedError (carrying the existing
+    application's id) when the job is tracked already. The unique constraint is what
     decides, so two requests racing for one job cannot both win.
     """
     await get_owned_job(session, user_id, job_id)
+    await ensure_application_room(session, user_id, quotas.max_applications)
     application = Application(user_id=user_id, job_id=job_id, status=status)
     try:
         # A savepoint: a refused insert undoes only itself and leaves the session usable.

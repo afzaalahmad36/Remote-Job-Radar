@@ -1,6 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from app.api_deps import CurrentUserDep, MatchQueueDep, SessionDep
+from app.api_deps import CurrentUserDep, MatchQueueDep, SessionDep, rate_limit_write
 from app.schemas.preferences import PreferencesRead, PreferencesWrite
 from app.services import match_status_service, preferences_service
 
@@ -25,7 +25,7 @@ async def get_preferences(user: CurrentUserDep, session: SessionDep) -> Preferen
     return PreferencesRead.model_validate(saved) if saved else _empty()
 
 
-@router.put("")
+@router.put("", dependencies=[Depends(rate_limit_write)])
 async def put_preferences(
     body: PreferencesWrite, user: CurrentUserDep, session: SessionDep, match_queue: MatchQueueDep
 ) -> PreferencesRead:

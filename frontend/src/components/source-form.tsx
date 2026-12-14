@@ -15,10 +15,10 @@ import {
   type Source,
 } from "@/lib/sources";
 
-function addProblem(code: string | null): string {
+function addProblem(code: string | null, message?: string): string {
   if (code === "conflict") return "You already have a feed with this address.";
   if (code === "invalid_input") return BAD_ADDRESS;
-  return messageFor(code);
+  return messageFor(code, message); // "quota_exceeded" arrives with the API's sentence
 }
 
 export function SourceForm({ onAdded }: { onAdded: (source: Source) => void }) {
@@ -42,7 +42,7 @@ export function SourceForm({ onAdded }: { onAdded: (source: Source) => void }) {
     });
     setBusy(false);
     if (result.kind === "signed_out") router.replace(result.signIn);
-    else if (result.kind === "error") setProblem(addProblem(result.code));
+    else if (result.kind === "error") setProblem(addProblem(result.code, result.message));
     else {
       setName("");
       setUrl("");

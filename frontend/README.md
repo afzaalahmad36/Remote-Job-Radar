@@ -1,7 +1,7 @@
 # Web dashboard (Phases 5 and 6)
 
 Next.js (App Router), TypeScript and Tailwind. Register, sign in, sign out, the list of ranked
-matches, jobs, the applications board, sources, the CV page and preferences. The browser never calls the API; the Next.js server does.
+matches, jobs, the applications board, sources, the CV page, preferences and the account page. The browser never calls the API; the Next.js server does.
 
 ## Run it with Docker
 
@@ -36,6 +36,9 @@ in is refused.
 - `smoke.spec.ts`: pages load, with no backend at all.
 - `session.spec.ts`: sessions in the production build, against the stand-in `stub-api.mjs`. One
   test waits 31 seconds on purpose.
+- `account.spec.ts`: the account page against the stand-in API: changing the password and deleting
+  the account end the session (cookies gone), a wrong password keeps it, another origin is refused,
+  and axe.
 - `phone.spec.ts`: the applications board and one application on a 375px screen, against the real
   stack: no sideways scrolling, stacked columns, controls of at least 24 by 24 pixels (WCAG 2.2 AA)
   and axe. Set `PHONE_SHOTS` to a folder to get pictures, because only a person can say how it
@@ -100,6 +103,22 @@ A warm theme: a cream page, white cards, warm greys and one orange accent.
   way as the one before changes nothing on the source, so the page cannot tell it finished and says
   "No new result yet".
 
+### Limits
+
+An account may have a limited number of sources and tracked jobs, and a limited number of stored
+posts (`docs/API_EXAMPLES.md`, "Limits").
+
+- Adding a source or tracking a job past its limit is `409 quota_exceeded`. The forwarding route
+  passes the API's sentence on for these two calls only (`apiMessages` in `allowlist.ts`), because
+  it names the limit ("...the limit of 20 sources...") and is built from fixed words and numbers.
+  Every other 409 stays a plain "conflict", which `TrackButton` reads as "already tracked": so a
+  limit must never reach it as `conflict` (a test covers both).
+- When a sync leaves posts out because the stored-posts limit is reached, the API puts a notice in
+  the source's `last_error`. The card shows it as a notice, not as "Last sync failed", and a manual
+  sync says "Synced, but some new posts were not stored". The web app finds the notice by its first
+  words (`JOB_LIMIT_PREFIX`); `tests/unit/test_job_limit_notice_mirror.py` keeps them equal to the
+  API's.
+
 ## Applications
 
 - **Track** on a match or job card starts an application; a tracked card links to it.
@@ -135,6 +154,24 @@ browser storage, the address or a log.
 - **Replacing a CV** discards edited skills. Replacing and deleting take a second click.
 - **Leaving a page** discards edits that were not saved, without asking.
 
+## The account page
+
+`/account` (the email in the header opens it): change the password, or delete the account. Both
+need the current password again, and both end **every** session, so on success the page goes to
+the sign-in page with a notice.
+
+- **Own routes, not the allow-list:** `POST /api/account/password` and `DELETE /api/account`
+  (`src/lib/server/account.ts`). They must clear the session cookies, which the allow-list's
+  pass-through cannot do, and a test keeps the two API calls out of the allow-list. Same rules as
+  the other routes: `Origin` must equal `APP_ORIGIN`, a small JSON body, only the named fields are
+  passed on.
+- **A wrong password is a 403, never a 401** (API and web agree): a 401 means "the session is
+  over" to the proxy, which would sign the user out for a typo. The page shows its own words for
+  `wrong_password`, `password_unchanged`, `invalid_password` and `rate_limited`, never the API's.
+- **Deleting** asks for the email typed out and the password, and says what is lost, including that
+  encrypted server backups keep a copy until they expire.
+- Passwords exist only in the form's memory and in one request; nothing is stored or logged.
+
 ## How sign-in works
 
 The API returns tokens in the response body. Our server routes (`src/app/api/`) put them in
@@ -164,7 +201,8 @@ Limits:
   a reverse proxy is configured (`TRUSTED_PROXY_COUNT`, `PROXY_SHARED_SECRET`;
   `docs/DEPLOYMENT.md`). Then the web server passes each visitor's address on with the auth calls
   (`lib/server/visitor.ts`).
-- After sign-out, an access token already issued keeps working at the API until it expires.
+- After sign-out, an access token already issued keeps working at the API until it expires. (After
+  a password change it does not: the API refuses tokens issued before the change.)
 
 ## ESLint version
 

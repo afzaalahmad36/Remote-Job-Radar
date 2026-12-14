@@ -11,8 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.client_address import client_address
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AuthenticationError, RegistrationClosedError
+from app.core.quotas import Quotas
 from app.core.rate_limit import AttemptStore, counting_failures, enforce
-from app.core.security import decode_access_token
+from app.core.security import decode_access_claims
 from app.core.url_safety import Resolver, system_resolver
 from app.db.session import get_session
 from app.models import User
@@ -47,14 +48,28 @@ async def get_current_user(
     """The logged-in user, from the access token. Raises 401 if absent, invalid or expired."""
     if credentials is None:
         raise AuthenticationError("Not authenticated")
-    user_id = decode_access_token(credentials.credentials, settings.secret_key.get_secret_value())
-    user = await auth_service.get_user(session, user_id)
+    claims = decode_access_claims(credentials.credentials, settings.secret_key.get_secret_value())
+    user = await auth_service.get_user(session, claims.user_id)
     if user is None:  # a valid token whose user has since been deleted
+        raise AuthenticationError("Not authenticated")
+    if user.password_changed_at is not None and claims.issued_at < int(
+        user.password_changed_at.timestamp()
+    ):
+        # Issued before the last password change. Both are in whole seconds, so a token made in
+        # the same second as the change, before it, is still accepted: a window of under a second.
         raise AuthenticationError("Not authenticated")
     return user
 
 
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
+
+
+def get_quotas(settings: SettingsDep) -> Quotas:
+    """What one user may own; tests override it to use small numbers."""
+    return settings.quotas
+
+
+QuotasDep = Annotated[Quotas, Depends(get_quotas)]
 
 
 def get_resolver() -> Resolver:
@@ -149,6 +164,11 @@ async def rate_limit_rescore(
 async def rate_limit_cv(request: Request, user: CurrentUserDep, store: AttemptStoreDep) -> None:
     """Limit CV uploads per user: each PDF is read in a separate process."""
     await enforce(request.app.state.cv_rate_limiter, store, f"cv:{user.id}")
+
+
+async def rate_limit_write(request: Request, user: CurrentUserDep, store: AttemptStoreDep) -> None:
+    """Limit a user's writes to sources, applications, preferences and skills, in one bucket."""
+    await enforce(request.app.state.write_rate_limiter, store, f"write:{user.id}")
 
 
 def require_registration_open(settings: SettingsDep) -> None:

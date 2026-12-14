@@ -9,6 +9,8 @@ export const button = {
   primary: `${BUTTON} bg-orange-700 text-white shadow-sm hover:bg-orange-800`,
   /** Everything else that is a button. */
   secondary: `${BUTTON} border border-line bg-white text-ink hover:bg-sand`,
+  /** What cannot be undone, such as deleting the account. Rose 700: white text on it passes AA. */
+  danger: `${BUTTON} bg-rose-700 text-white shadow-sm hover:bg-rose-800`,
   /** A button that should not draw the eye, such as "Sign out". */
   quiet: `${BUTTON} text-muted hover:bg-sand hover:text-ink`,
 } as const;

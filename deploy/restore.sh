@@ -6,7 +6,8 @@
 #   deploy/restore.sh --identity KEY.txt [--into NAME] FILE.dump.age
 #
 # It decrypts on this machine and streams the dump into the `db` container of the Compose project
-# in the current folder. It refuses a database that already exists. It never touches `jobradar`
+# in the current folder, then hands the restored objects to the database's owner role and applies
+# deploy/postgres/grants.sql (grants belong to one database, so a new one needs them again). It refuses a database that already exists. It never touches `jobradar`
 # unless you name it, and then still only if it does not exist.
 #   COMPOSE_CMD   how to call Compose (default: docker compose -f docker-compose.prod.yml --env-file .env.prod)
 #   AGE           the age program (default: age)
@@ -33,6 +34,9 @@ psql=("${COMPOSE[@]}" exec -T db psql -U postgres -v ON_ERROR_STOP=1 -tA)
 exists="$("${psql[@]}" -c "select 1 from pg_database where datname = '$target'")"
 [ -z "$exists" ] || { echo "database $target already exists: choose another name with --into" >&2; exit 1; }
 
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[ -r "$here/postgres/grants.sql" ] || { echo "cannot read $here/postgres/grants.sql" >&2; exit 2; }
+
 created=""
 cleanup() { # a failed restore must not leave a half-filled database behind
   if [ -n "$created" ]; then
@@ -46,6 +50,8 @@ created=1
 # The key never goes to the server: it decrypts here, and only the plain dump travels (to the
 # database container's own stdin).
 "$AGE_BIN" -d -i "$identity" "$file" | "${COMPOSE[@]}" exec -T db pg_restore -U postgres -d "$target" --exit-on-error --no-owner
+# Roles are shared by the whole server, so they exist already; the grants are per database.
+"${COMPOSE[@]}" exec -T db psql -U postgres -d "$target" -v ON_ERROR_STOP=1 -q -f - <"$here/postgres/grants.sql"
 created="" # it worked: keep it
 
 echo "restored into $target; rows per table:"

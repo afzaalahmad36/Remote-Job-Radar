@@ -7,11 +7,13 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import DuplicateSourceError, InvalidConfigError, NotFoundError
+from app.core.quotas import DEFAULT_QUOTAS, Quotas
 from app.core.url_safety import STANDARD_PORTS, Resolver, system_resolver, validate_public_url
 from app.models import Job, Source, SourceType
 from app.schemas.pagination import PageParams
 from app.schemas.source import CONFIG_MODELS, SourceCreate, SourceUpdate
 from app.services.application_snapshot import refresh_snapshots
+from app.services.quota_service import ensure_source_room
 
 
 async def create_source(
@@ -19,12 +21,17 @@ async def create_source(
     user_id: uuid.UUID,
     data: SourceCreate,
     resolver: Resolver = system_resolver,
+    quotas: Quotas = DEFAULT_QUOTAS,
 ) -> Source:
     """Create a source owned by `user_id` after validating its config and URL.
 
-    Raises DuplicateSourceError if the user already has an RSS source with the same URL.
+    Raises DuplicateSourceError if the user already has an RSS source with the same URL, and
+    QuotaExceededError if they already have `quotas.max_sources`.
     """
     config = await _validated_config(session, user_id, data.type, data.config, resolver)
+    # After the DNS check (which can take seconds) and right before the insert, so the lock on the
+    # user is held only for the count and the insert.
+    await ensure_source_room(session, user_id, quotas.max_sources)
     source = Source(user_id=user_id, type=data.type, name=data.name, config=config)
     session.add(source)
     await session.commit()

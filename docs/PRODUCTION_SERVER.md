@@ -110,14 +110,15 @@ Written for any Linux server with Docker. It was **not** done on a real one.
 cd /srv/jobradar
 deploy/backup.sh --exclude-cv-data        # a fresh backup first (see "Backups")
 git fetch && git checkout <tag or commit>
-prod up --build -d                        # the api runs the migrations on start
+prod up --build -d                        # `migrate` runs the migrations, then the api starts
 prod ps                                   # wait until everything is healthy
 ```
 
 - **Rolling back the code** is `git checkout <earlier commit>` and `prod up --build -d`. A
   migration is **not** undone by that: a newer schema under older code can fail. If the update
   included a migration, the way back is to restore the backup made just before it (see
-  "Restoring") into a fresh database and point the stack at it, not to run old code on new tables.
+  "Restoring") into a fresh database and make it the live one (rename, below), not to run old code
+  on new tables.
   Read the commit's migration before updating.
 - Updating the base images (`pgvector`, `redis`, `caddy`) is `prod pull && prod up -d`. A new
   **major** Postgres version needs a dump and restore, not a pull.
@@ -246,19 +247,70 @@ deploy/restore.sh --identity ~/jobradar-backup-key.txt --into restore_test jobra
 To look at it, `prod exec db psql -U postgres -d restore_test`. Drop it afterwards:
 `prod exec db psql -U postgres -c "drop database restore_test"`.
 
+The script also hands the restored objects to the `jobradar_owner` role and applies
+`deploy/postgres/grants.sql` (see "Database roles"), because grants belong to one database and a
+restore creates everything as the superuser. The application roles may connect to the database
+named **`jobradar` only**, so a copy restored under another name can be looked at as `postgres` but
+the stack cannot run on it. To make a restored copy live, with the application stopped:
+
+```bash
+prod stop api worker worker-embed beat web
+prod exec db psql -U postgres -c "alter database jobradar rename to jobradar_old" \
+                              -c "alter database restore_test rename to jobradar"
+prod up -d
+```
+
+Keep `jobradar_old` until you have looked, then drop it.
+
+## Database roles
+
+Three roles, so that a bug or a break-in in the application cannot become control of the database
+(`deploy/postgres/`, set up when the database volume is first created):
+
+| Role | Used by | May |
+|---|---|---|
+| `postgres` | you, inside the `db` container (`prod exec db psql -U postgres`, backups, restores) | everything, **only through the container's own socket**: `pg_hba.conf` rejects it over the network, so the `DB_PASSWORD` in `.env.prod` opens nothing from outside |
+| `jobradar_owner` | the one-shot `migrate` service | own the schema and run the migrations; it cannot create extensions, roles or databases |
+| `jobradar_app` | api, worker, worker-embed, beat | read and write rows. No `CREATE`, `DROP`, `TRUNCATE`, `COPY ... PROGRAM`, no roles; it cannot read or edit `alembic_version`; it connects to `jobradar` only |
+
+- `.env.prod` is given to every app container as its `env_file`, so `docker-compose.prod.yml`
+  empties `DB_PASSWORD`, `OWNER_DB_PASSWORD` and `APP_DB_PASSWORD` in each of them: a container
+  holds only its own role's password, inside its `DATABASE_URL` (the `migrate` service also holds
+  the owner's, in `MIGRATION_DATABASE_URL`). `SECRET_KEY` and the other secrets still reach every
+  app container: a separate env file per service is future work.
+- The roles, the `vector` extension and the `pg_hba.conf` lines are created **once**, by
+  `deploy/postgres/init/10-roles.sh`, when the data folder is empty. Changing a password in
+  `.env.prod` later does not change it in the database: run
+  `prod exec db psql -U postgres -c "alter role jobradar_app password 'NEW'"` as well (the owner's
+  likewise), then `prod up -d`.
+- A new migration needs nothing extra: the owner creates the table and the default privileges in
+  `grants.sql` give `jobradar_app` rows access to it at once. A migration that needs a superuser
+  (a new extension) has to be run by hand as `postgres`, as the first one's `CREATE EXTENSION`
+  was.
+- A downgrade past the first embeddings migration would `DROP EXTENSION vector`, which only the
+  superuser may do.
+- **An existing database** (made before this setup) is not changed by `up`: the init script only
+  runs on a new volume. To adopt the roles, run the two SQL files by hand with the passwords as
+  psql variables (`psql -U postgres -d jobradar -v owner_pw=... -v app_pw=... -f
+  /opt/jobradar-db/roles.sql`, skipping `CREATE EXTENSION` if it exists, then `-f
+  /opt/jobradar-db/grants.sql`), add the `pg_hba.conf` lines from `10-roles.sh` in front of the
+  existing ones, and reload (`select pg_reload_conf()`). Nothing is deployed yet, so this was not
+  needed or tried.
+
 ### Recovering a server after a loss
 
 1. On a new server, install Docker, copy the repository and your `.env.prod` there, start the stack
-   once, then `prod stop api worker worker-embed beat web`.
+   once (the new data folder gets the roles, see "Database roles"), then
+   `prod stop api worker worker-embed beat web`.
 2. From your computer, decrypt locally and stream into the new server, so the private key and the
    plain dump never rest on it (`ssh` encrypts the stream):
 
    ```bash
    age -d -i jobradar-backup-key.txt jobradar-20261207T023000Z.dump.age |
-     ssh deploy@new-server "cd /srv/jobradar && docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T db sh -c 'psql -U postgres -c \"drop database jobradar\" -c \"create database jobradar\" && pg_restore -U postgres -d jobradar --exit-on-error --no-owner'"
+     ssh deploy@new-server "cd /srv/jobradar && docker compose -f docker-compose.prod.yml --env-file .env.prod exec -T db sh -c 'psql -U postgres -c \"drop database jobradar\" -c \"create database jobradar\" && pg_restore -U postgres -d jobradar --exit-on-error --no-owner && psql -U postgres -d jobradar -v ON_ERROR_STOP=1 -q -f /opt/jobradar-db/grants.sql'"
    ```
 
-3. `prod up -d`. The API runs the migrations on start; if the dump is older than the code, that
+3. `prod up -d`. `migrate` runs the migrations again; if the dump is older than the code, that
    brings the schema forward.
 4. Sign in and look. With a dump made with `--exclude-cv-data`, every user's CV is gone and has to
    be uploaded again.

@@ -71,6 +71,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.rescore_rate_limiter = RateLimiter(
         settings.sync_rate_limit_attempts, settings.sync_rate_limit_window_seconds
     )
+    # Every other write of a user (sources, applications, preferences, skills): one bucket.
+    app.state.write_rate_limiter = RateLimiter(
+        settings.write_rate_limit_attempts, settings.write_rate_limit_window_seconds
+    )
     # CV uploads: their own bucket, counted per user.
     app.state.cv_rate_limiter = RateLimiter(
         settings.cv_rate_limit_attempts, settings.cv_rate_limit_window_seconds
