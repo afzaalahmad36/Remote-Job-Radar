@@ -36,6 +36,12 @@ const CV_BODY: BodyRule = {
 // need at most 90,000 bytes. Raising the API's limits needs a change here.
 const APPLICATION_BODY: BodyRule = { types: ["application/json"], maxBytes: 96 * 1024 };
 
+// POST /sources and POST /applications can answer 409 `quota_exceeded`. Its message is shown as it
+// is: the API builds it from a fixed phrase and two numbers ("You have reached the limit of 20
+// sources. Delete one to add another."), never from anything the user sent. Any other 409 stays
+// the plain "conflict" (a duplicate feed, a job already tracked).
+const QUOTA_BODY: BodyRule = { ...JSON_BODY, apiMessages: ["quota_exceeded"] };
+
 export const FORWARD_RULES: readonly ForwardRule[] = [
   { method: "GET", path: "/api/v1/users/me" },
   {
@@ -54,7 +60,7 @@ export const FORWARD_RULES: readonly ForwardRule[] = [
   { method: "GET", path: "/api/v1/preferences" },
   { method: "PUT", path: "/api/v1/preferences", body: JSON_BODY },
   { method: "GET", path: "/api/v1/sources", query: ["limit", "offset"] },
-  { method: "POST", path: "/api/v1/sources", body: JSON_BODY },
+  { method: "POST", path: "/api/v1/sources", body: QUOTA_BODY },
   { method: "GET", path: "/api/v1/sources/{source_id}" },
   { method: "PATCH", path: "/api/v1/sources/{source_id}", body: JSON_BODY },
   { method: "DELETE", path: "/api/v1/sources/{source_id}" },
@@ -62,7 +68,7 @@ export const FORWARD_RULES: readonly ForwardRule[] = [
   { method: "GET", path: "/api/v1/jobs", query: ["limit", "offset", "source_id"] },
   { method: "POST", path: "/api/v1/jobs/{job_id}/extract" },
   { method: "GET", path: "/api/v1/applications", query: ["status", "limit", "offset"] },
-  { method: "POST", path: "/api/v1/applications", body: JSON_BODY },
+  { method: "POST", path: "/api/v1/applications", body: QUOTA_BODY },
   { method: "GET", path: "/api/v1/applications/{application_id}" },
   { method: "PATCH", path: "/api/v1/applications/{application_id}", body: APPLICATION_BODY },
   { method: "DELETE", path: "/api/v1/applications/{application_id}" },

@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { button } from "@/components/ui/styles";
 import { callOurApi } from "@/lib/browser-api";
 import { messageFor } from "@/lib/messages";
-import type { Source } from "@/lib/sources";
+import { leftPostsOut, type Source } from "@/lib/sources";
 
 export const SYNC_CHECK_MS = 3_000;
 export const SYNC_CHECKS = 20; // about a minute
@@ -25,7 +25,11 @@ type State =
 /** A successful sync moves `last_synced_at`; a new kind of failure changes `last_error`. */
 function finished(before: Source, now: Source): string | null {
   if (now.last_synced_at !== before.last_synced_at) {
-    return "Synced. New posts appear under Jobs.";
+    // The feed was read, but the user's limit of stored posts was reached: say so here, because
+    // "new posts appear" would be wrong.
+    return leftPostsOut(now)
+      ? "Synced, but some new posts were not stored: your limit of stored posts is reached."
+      : "Synced. New posts appear under Jobs.";
   }
   if (now.last_error && now.last_error !== before.last_error) return "The sync failed.";
   return null;

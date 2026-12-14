@@ -22,6 +22,16 @@ export function feedAddress(source: Source): string {
 }
 
 /** "1 Dec 2026, 09:30 UTC", or "never". */
+// What the API writes in `last_error` when a sync stored fewer posts than the feed had, because the
+// user's limit of stored posts is reached (app/services/ingestion_service.py, JOB_LIMIT_NOTICE; a
+// test keeps the two equal). The sync itself worked: it must not be shown as a failure.
+export const JOB_LIMIT_PREFIX = "Job limit reached";
+
+/** True when `last_error` is that notice and not a failure of the feed. */
+export function leftPostsOut(source: Pick<Source, "last_error">): boolean {
+  return source.last_error?.startsWith(JOB_LIMIT_PREFIX) ?? false;
+}
+
 export function syncTime(value: string | null): string {
   const date = value ? new Date(value) : null;
   if (!date || Number.isNaN(date.getTime())) return "never";

@@ -152,7 +152,10 @@ job-radar/
   already stored use no room, the newest of the new ones that fit are kept, the rest are left out
   and the source's `last_error` carries `JOB_LIMIT_NOTICE` (the sync still counts as a success);
   two of one user's sources fetched at the same moment may pass the limit by up to a feed's worth.
-  Nothing is ever deleted to make room, and lowering a limit deletes nothing. Services take a
+  Nothing is ever deleted to make room, and lowering a limit deletes nothing. The web app shows the
+  API's own sentence for `quota_exceeded` on the two calls that can hit one (`apiMessages`), never
+  as "conflict" (which the Track button reads as "already tracked"), and shows `JOB_LIMIT_NOTICE`
+  on a source as a notice, found by its first words (a test keeps the two sides equal). Services take a
   `Quotas` whose defaults equal the settings' defaults, so forgetting to pass it is safe, not
   unlimited. Every POST/PUT/PATCH/DELETE has a rate limit; a test reads the routers and fails for
   a new write without one (it must also find at least 20 routes: FastAPI keeps included routes
