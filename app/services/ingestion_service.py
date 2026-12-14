@@ -4,17 +4,26 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.quotas import DEFAULT_QUOTAS, Quotas
 from app.ingestion.base import FetchError, RawJob, SourceFetcher
 from app.ingestion.rss import RssFetcher
 from app.ingestion.text import MAX_TEXT_CHARS
 from app.models import ExtractionStatus, Job, Source, SourceType
+from app.services.quota_service import job_room
 
 logger = logging.getLogger(__name__)
 
 MAX_ERROR_LENGTH = 500  # the sources.last_error column size
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)  # for a post that gives no date: the oldest
+# Shown on the source when posts were left out. Not an error of the feed: the sync still counts as
+# a success (last_synced_at moves), only this notice replaces the usual empty `last_error`.
+JOB_LIMIT_NOTICE = (
+    "Job limit reached ({limit}). New posts are not stored: delete a source to make room."
+)
 
 
 @dataclass(frozen=True)
@@ -24,6 +33,7 @@ class IngestionSummary:
     skipped: int  # posts not stored: already known, repeated inside the feed, or empty
     error: str | None  # short sanitized reason if the sync failed, else None
     new_job_ids: tuple[uuid.UUID, ...] = ()  # the jobs this sync actually inserted
+    over_quota: bool = False  # posts were left out because the user's job limit is reached
 
 
 def default_fetchers() -> dict[SourceType, SourceFetcher]:
@@ -36,6 +46,7 @@ async def ingest_source(
     source: Source,
     fetchers: Mapping[SourceType, SourceFetcher] | None = None,
     now: datetime | None = None,
+    quotas: Quotas = DEFAULT_QUOTAS,
 ) -> IngestionSummary:
     """Fetch one source and store its new posts as jobs. Never raises for a failing source.
 
@@ -47,6 +58,10 @@ async def ingest_source(
     `source.last_error` as a short sanitized message and returned in the summary; it does not
     raise, so one broken source cannot affect the others. A success clears `last_error`.
     Database errors are not caught: they are infrastructure problems, not a source's fault.
+
+    The user may own `quotas.max_jobs` posts in all. When a sync would pass that, only the newest
+    of the new posts that fit are stored, the rest are left out (nothing is deleted), and the
+    source shows `JOB_LIMIT_NOTICE`.
 
     Two syncs of the same source at once are safe: both may fetch, but the unique constraint
     plus ON CONFLICT DO NOTHING means each post is stored exactly once (by whichever insert
@@ -68,10 +83,11 @@ async def ingest_source(
         logger.exception("Unexpected error while fetching source %s", source.id)
         return await _record_failure(session, source, "Unexpected error while fetching")
 
-    new_job_ids = await _insert_jobs(session, source.id, result.jobs)
+    jobs, over_quota = await _within_job_quota(session, source, result.jobs, quotas.max_jobs)
+    new_job_ids = await _insert_jobs(session, source.id, jobs)
     inserted = len(new_job_ids)
     source.last_synced_at = now
-    source.last_error = None
+    source.last_error = JOB_LIMIT_NOTICE.format(limit=quotas.max_jobs) if over_quota else None
     if not result.not_modified:  # on a 304 we keep the validators we already have
         source.etag = result.etag
         source.last_modified = result.last_modified
@@ -82,7 +98,33 @@ async def ingest_source(
         skipped=max(result.fetched - inserted, 0),
         error=None,
         new_job_ids=new_job_ids,
+        over_quota=over_quota,
     )
+
+
+async def _within_job_quota(
+    session: AsyncSession, source: Source, jobs: list[RawJob], limit: int
+) -> tuple[list[RawJob], bool]:
+    """The posts to store, and whether some were left out because of the user's job limit.
+
+    Posts already stored do not use room (the insert skips them), so only the new ones are
+    counted. If they do not all fit, the newest ones that do are kept.
+    """
+    if not jobs:
+        return jobs, False
+    known = set(
+        await session.scalars(
+            select(Job.external_id).where(
+                Job.source_id == source.id, Job.external_id.in_([j.external_id for j in jobs])
+            )
+        )
+    )
+    new = [job for job in jobs if job.external_id not in known]
+    room = await job_room(session, source.user_id, limit)
+    if len(new) <= room:
+        return jobs, False
+    newest_first = sorted(new, key=lambda job: job.posted_at or EPOCH, reverse=True)
+    return newest_first[:room], True
 
 
 async def _record_failure(session: AsyncSession, source: Source, message: str) -> IngestionSummary:

@@ -142,6 +142,22 @@ job-radar/
 - **Request IDs** (`app/core/request_id.py`): every response has `X-Request-ID`, made by the API
   (one sent by a client is ignored), and every log line written while the request is handled,
   Uvicorn's access and error lines included, has `request_id`. Task lines have none.
+- **Quotas** (`app/core/quotas.py`, `services/quota_service.py`; settings `MAX_SOURCES_PER_USER` 20,
+  `MAX_APPLICATIONS_PER_USER` 1,000, `MAX_JOBS_PER_USER` 5,000, `WRITE_RATE_LIMIT_ATTEMPTS` /
+  `_WINDOW_SECONDS` 60 / 60): `POST /sources` and `POST /applications` past the limit are **409
+  `quota_exceeded`** with `quota` and `limit` in the body. The count and the insert are one step,
+  under `FOR NO KEY UPDATE` on the user's row (not `FOR UPDATE`, which would block the foreign-key
+  checks of other inserts), so concurrent requests cannot both pass (tested with real
+  transactions). A paused source counts. Ingestion stores a user's posts up to the job limit: posts
+  already stored use no room, the newest of the new ones that fit are kept, the rest are left out
+  and the source's `last_error` carries `JOB_LIMIT_NOTICE` (the sync still counts as a success);
+  two of one user's sources fetched at the same moment may pass the limit by up to a feed's worth.
+  Nothing is ever deleted to make room, and lowering a limit deletes nothing. Services take a
+  `Quotas` whose defaults equal the settings' defaults, so forgetting to pass it is safe, not
+  unlimited. Every POST/PUT/PATCH/DELETE has a rate limit; a test reads the routers and fails for
+  a new write without one (it must also find at least 20 routes: FastAPI keeps included routes
+  private, and an earlier version of the guard checked nothing). Retention (deleting old posts)
+  is not built: it needs a rule about posts still in a feed's window.
 - **Account self-service** (`routers/users.py`, `services/account_service.py`): `POST
   /users/me/password` `{current_password, new_password}` and `DELETE /users/me` `{password}`, both
   204 and both needing the current password again. A change stores the new hash, revokes **every**

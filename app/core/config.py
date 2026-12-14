@@ -7,6 +7,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 
+from app.core.quotas import (
+    DEFAULT_MAX_APPLICATIONS,
+    DEFAULT_MAX_JOBS,
+    DEFAULT_MAX_SOURCES,
+    Quotas,
+)
+
 MIN_PRODUCTION_SECRET_LENGTH = 32
 # The passwords of the examples in this repo (docker-compose.yml, .env.example).
 DEFAULT_DATABASE_PASSWORDS = frozenset({"postgres", "change-me"})
@@ -63,6 +70,19 @@ class Settings(BaseSettings):
     # Max manual source syncs per user within the window (each one makes outbound requests).
     sync_rate_limit_attempts: int = Field(default=10, gt=0)
     sync_rate_limit_window_seconds: int = Field(default=60, gt=0)
+
+    # --- What one user may own, and how often one may write (docs/API_EXAMPLES.md) ---------------
+    # A source is fetched every INGEST_INTERVAL_MINUTES, so each one costs the workers real time.
+    max_sources_per_user: int = Field(default=DEFAULT_MAX_SOURCES, ge=1)
+    max_applications_per_user: int = Field(default=DEFAULT_MAX_APPLICATIONS, ge=1)
+    # Posts stored from all of a user's sources. At the limit new posts are not stored (a notice
+    # shows on the source); nothing is deleted. A little over it is possible: two of the user's
+    # sources can be fetched at the same moment.
+    max_jobs_per_user: int = Field(default=DEFAULT_MAX_JOBS, ge=1)
+    # Writes of one user to sources, applications, preferences and skills (syncs, extraction
+    # retries, re-scores and CV uploads have buckets of their own).
+    write_rate_limit_attempts: int = Field(default=60, gt=0)
+    write_rate_limit_window_seconds: int = Field(default=60, gt=0)
 
     # --- LLM extraction (all optional: with the defaults nothing ever calls a provider) ---------
     # "none" = rules only. "fake" is for local development and is refused in production.
@@ -261,6 +281,14 @@ class Settings(BaseSettings):
                     "in production"
                 )
         return self
+
+    @property
+    def quotas(self) -> Quotas:
+        return Quotas(
+            max_sources=self.max_sources_per_user,
+            max_applications=self.max_applications_per_user,
+            max_jobs=self.max_jobs_per_user,
+        )
 
     @property
     def schema_database_url(self) -> str:

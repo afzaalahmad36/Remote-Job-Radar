@@ -1,8 +1,8 @@
 import uuid
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Depends, Response, status
 
-from app.api_deps import CurrentUserDep, PageDep, SessionDep
+from app.api_deps import CurrentUserDep, PageDep, QuotasDep, SessionDep, rate_limit_write
 from app.models.application import ApplicationStatus
 from app.schemas.application import (
     ApplicationCreate,
@@ -60,16 +60,17 @@ def _detail(detail: service.ApplicationDetail) -> ApplicationDetailOut:
     )
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("", status_code=status.HTTP_201_CREATED, dependencies=[Depends(rate_limit_write)])
 async def track_job(
-    body: ApplicationCreate, user: CurrentUserDep, session: SessionDep
+    body: ApplicationCreate, user: CurrentUserDep, session: SessionDep, quotas: QuotasDep
 ) -> ApplicationDetailOut:
     """Start tracking one of your jobs (first status: shortlisted, unless you say otherwise).
 
     A job you already track is 409 `already_tracked`, and the body carries its `application_id`.
-    A job that is not yours, or does not exist, is 404.
+    A job that is not yours, or does not exist, is 404. You may track a limited number of jobs:
+    409 `quota_exceeded`, with `quota` and `limit` in the body.
     """
-    detail = await service.create_application(session, user.id, body.job_id, body.status)
+    detail = await service.create_application(session, user.id, body.job_id, body.status, quotas)
     return _detail(detail)
 
 
@@ -103,7 +104,7 @@ async def get_application(
     return _detail(await service.get_application(session, user.id, application_id))
 
 
-@router.patch("/{application_id}")
+@router.patch("/{application_id}", dependencies=[Depends(rate_limit_write)])
 async def update_application(
     application_id: uuid.UUID,
     body: ApplicationUpdate,
@@ -118,7 +119,11 @@ async def update_application(
     return _detail(await service.update_application(session, user.id, application_id, body))
 
 
-@router.delete("/{application_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{application_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(rate_limit_write)],
+)
 async def delete_application(
     application_id: uuid.UUID, user: CurrentUserDep, session: SessionDep
 ) -> Response:

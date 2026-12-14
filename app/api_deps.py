@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.client_address import client_address
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AuthenticationError, RegistrationClosedError
+from app.core.quotas import Quotas
 from app.core.rate_limit import AttemptStore, counting_failures, enforce
 from app.core.security import decode_access_claims
 from app.core.url_safety import Resolver, system_resolver
@@ -61,6 +62,14 @@ async def get_current_user(
 
 
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
+
+
+def get_quotas(settings: SettingsDep) -> Quotas:
+    """What one user may own; tests override it to use small numbers."""
+    return settings.quotas
+
+
+QuotasDep = Annotated[Quotas, Depends(get_quotas)]
 
 
 def get_resolver() -> Resolver:
@@ -155,6 +164,11 @@ async def rate_limit_rescore(
 async def rate_limit_cv(request: Request, user: CurrentUserDep, store: AttemptStoreDep) -> None:
     """Limit CV uploads per user: each PDF is read in a separate process."""
     await enforce(request.app.state.cv_rate_limiter, store, f"cv:{user.id}")
+
+
+async def rate_limit_write(request: Request, user: CurrentUserDep, store: AttemptStoreDep) -> None:
+    """Limit a user's writes to sources, applications, preferences and skills, in one bucket."""
+    await enforce(request.app.state.write_rate_limiter, store, f"write:{user.id}")
 
 
 def require_registration_open(settings: SettingsDep) -> None:

@@ -9,6 +9,7 @@ from app.api_deps import (
     SessionDep,
     SettingsDep,
     rate_limit_cv,
+    rate_limit_write,
 )
 from app.core.exceptions import CvTooLargeError, QueueUnavailableError
 from app.schemas.cv import (
@@ -100,7 +101,7 @@ async def get_cv(user: CurrentUserDep, session: SessionDep) -> CvRead:
     return CvRead.model_validate(await cv_service.get_cv(session, user.id))
 
 
-@router.delete("", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(rate_limit_write)])
 async def delete_cv(
     user: CurrentUserDep, session: SessionDep, match_queue: MatchQueueDep
 ) -> Response:
@@ -135,7 +136,7 @@ async def get_skills(user: CurrentUserDep, session: SessionDep) -> CvSkillsRead:
     return _skills_read(await cv_service.get_skills(session, user.id))
 
 
-@router.put("/skills")
+@router.put("/skills", dependencies=[Depends(rate_limit_write)])
 async def put_skills(
     body: CvSkillsWrite, user: CurrentUserDep, session: SessionDep, match_queue: MatchQueueDep
 ) -> CvSkillsRead:
