@@ -39,6 +39,28 @@ describe("SessionGate", () => {
     expect(screen.getByText("a@example.com")).toBeDefined();
   });
 
+  it("links the user's email to the account page, with a name that contains what is shown", async () => {
+    fetchMock.mockResolvedValue(signedIn());
+
+    open();
+    const link = await screen.findByRole("link", { name: /^Account:\s*a@example\.com$/ });
+
+    expect(link.getAttribute("href")).toBe("/account");
+    expect(link.getAttribute("aria-label")).toBeNull(); // an aria-label would hide the shown text
+    expect(link.getAttribute("aria-current")).toBeNull();
+  });
+
+  it("marks the account link as the current page on the account page", async () => {
+    where.path = "/account";
+    fetchMock.mockResolvedValue(signedIn());
+
+    open();
+
+    const link = await screen.findByRole("link", { name: /^Account:\s*a@example\.com$/ });
+    expect(link.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Matches" }).getAttribute("aria-current")).toBeNull();
+  });
+
   it.each([
     ["/", "Matches"],
     ["/jobs", "Jobs"],

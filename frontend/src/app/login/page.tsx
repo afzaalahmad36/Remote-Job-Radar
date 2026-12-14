@@ -5,7 +5,7 @@ import { registrationOpen } from "@/lib/server/config";
 export const dynamic = "force-dynamic";
 
 // A fixed list: the address bar must not be able to put its own words on the page.
-const NOTICES = new Set(["session_ended", "not_revoked"]);
+const NOTICES = new Set(["session_ended", "not_revoked", "password_changed", "account_deleted"]);
 
 export default async function LoginPage({
   searchParams,

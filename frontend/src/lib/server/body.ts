@@ -7,11 +7,10 @@ export interface Credentials {
   password: string;
 }
 
-export type BodyResult =
-  | { ok: true; credentials: Credentials }
-  | { ok: false; status: number; code: string };
+export type Refusal = { ok: false; status: number; code: string };
+export type BodyResult = { ok: true; credentials: Credentials } | Refusal;
 
-const refused = (status: number): BodyResult => ({ ok: false, status, code: "bad_request" });
+const refused = (status: number): Refusal => ({ ok: false, status, code: "bad_request" });
 
 /** The body, or null if it is longer than the limit. Kept in memory, counted while it arrives. */
 export async function readLimited(
@@ -45,6 +44,35 @@ export async function readLimited(
 /** The media type of the request, without parameters such as the charset. */
 export function mediaType(request: Request): string {
   return request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+}
+
+export type FieldsResult<K extends string> = { ok: true; values: Record<K, string> } | Refusal;
+
+/**
+ * The named fields of a JSON body, each a string, and nothing else: an extra field is dropped, so
+ * the browser cannot add something to the call that we make. The API checks what the values say.
+ */
+export async function readStrings<K extends string>(
+  request: Request,
+  names: readonly K[],
+): Promise<FieldsResult<K>> {
+  if (mediaType(request) !== "application/json") return refused(415); // also a CSRF barrier
+  const bytes = await readLimited(request, MAX_BODY_BYTES);
+  if (bytes === null) return refused(413);
+  let body: unknown;
+  try {
+    body = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return refused(400);
+  }
+  const given = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+  const values = {} as Record<K, string>;
+  for (const name of names) {
+    const value = given[name];
+    if (typeof value !== "string") return refused(400);
+    values[name] = value;
+  }
+  return { ok: true, values };
 }
 
 /** Email and password from a JSON body. The API checks their format and length. */

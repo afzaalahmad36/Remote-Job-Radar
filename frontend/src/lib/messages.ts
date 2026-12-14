@@ -9,6 +9,12 @@ const MESSAGES: Record<string, string> = {
   forbidden_origin: "Open the site at its configured address and try again.",
   registered_not_signed_in: "Your account was created. Please sign in.",
   session_ended: "Your session ended. Please sign in again.",
+  wrong_password: "That password is not correct.",
+  password_unchanged: "Choose a password that is different from the current one.",
+  invalid_password: "The new password needs 8 to 128 characters.",
+  password_mismatch: "The two new passwords are not the same.",
+  password_changed: "Your password was changed and you were signed out everywhere. Sign in again.",
+  account_deleted: "Your account and everything in it were deleted.",
   not_revoked:
     "You are signed out here, but the server could not be reached to end the session there.",
 };

@@ -1,5 +1,7 @@
-// A small stand-in for the API, only for the tests in `session.spec.ts`. It copies the one rule
-// that matters here: a refresh token works once, and using it again ends that whole session.
+// A small stand-in for the API, only for the tests in `session.spec.ts` and `account.spec.ts`. It
+// copies the rules that matter there: a refresh token works once, and using it again ends that
+// whole session; changing the password or deleting the account ends every session of the user,
+// a wrong password is a 403 (never a 401) and an unchanged one a 422.
 // It listens on this machine only and holds invented data.
 import http from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -8,14 +10,14 @@ const PORT = 8765;
 const REFRESH_DELAY_MS = 500; // long enough for parallel requests to arrive during one refresh
 
 let sessions; // session id -> { email, refresh, used: Set, ended }
-let users;
+let users; // email -> password
 let refreshCalls;
 let down;
 let counter = 0;
 
 function reset() {
   sessions = new Map();
-  users = new Set();
+  users = new Map();
   refreshCalls = 0;
   down = false;
 }
@@ -38,6 +40,10 @@ function newSession(email) {
   const id = `s${counter}`;
   sessions.set(id, { email, used: new Set(), ended: false });
   return issue(id);
+}
+
+function endEverySessionOf(email) {
+  for (const session of sessions.values()) if (session.email === email) session.ended = true;
 }
 
 const sessionOf = (token) => sessions.get(token?.split("-")[1]);
@@ -63,9 +69,13 @@ async function answer(method, path, body, authorization) {
     return [200, { refreshCalls, ended: [...sessions.values()].map((s) => s.ended) }];
   }
   if (down) return [503, {}];
-  if (path === "/api/v1/auth/register") return users.add(body.email), [201, { email: body.email }];
+  if (path === "/api/v1/auth/register") {
+    return users.set(body.email, body.password), [201, { email: body.email }];
+  }
   if (path === "/api/v1/auth/login") {
-    return users.has(body.email) ? [200, newSession(body.email)] : [401, {}];
+    return users.has(body.email) && users.get(body.email) === body.password
+      ? [200, newSession(body.email)]
+      : [401, {}];
   }
   if (path === "/api/v1/auth/refresh") return refresh(body.refresh_token);
   if (path === "/api/v1/auth/logout") {
@@ -77,6 +87,29 @@ async function answer(method, path, body, authorization) {
     // As in the real API, an access token keeps working after sign-out.
     const session = sessionOf(token(authorization));
     return session ? [200, { email: session.email }] : [401, {}];
+  }
+  if (path === "/api/v1/users/me/password" && method === "POST") {
+    const session = sessionOf(token(authorization));
+    if (!session || session.ended) return [401, {}];
+    if (users.get(session.email) !== body.current_password) {
+      return [403, { detail: "The password is not correct.", code: "wrong_password" }];
+    }
+    if (body.new_password === body.current_password) {
+      return [422, { detail: "Choose a different password.", code: "password_unchanged" }];
+    }
+    users.set(session.email, body.new_password);
+    endEverySessionOf(session.email);
+    return [204];
+  }
+  if (path === "/api/v1/users/me" && method === "DELETE") {
+    const session = sessionOf(token(authorization));
+    if (!session || session.ended) return [401, {}];
+    if (users.get(session.email) !== body.password) {
+      return [403, { detail: "The password is not correct.", code: "wrong_password" }];
+    }
+    users.delete(session.email);
+    endEverySessionOf(session.email);
+    return [204];
   }
   if (path.startsWith("/api/v1/matches") && method === "GET" && sessionOf(token(authorization))) {
     // The list of a user without a CV: enough for the session tests.
