@@ -47,6 +47,28 @@ class AuthenticationError(DomainError):
         super().__init__(detail, headers={"WWW-Authenticate": "Bearer"})
 
 
+class WrongPasswordError(AuthenticationError):
+    """The signed-in user gave the wrong current password (to change it, or to delete the account).
+
+    An AuthenticationError, so the failed-sign-in limiter counts it, but a **403**, not a 401, and
+    without `WWW-Authenticate`: the web app treats a 401 as "the session is over" and would sign
+    the user out for a typo.
+    """
+
+    status_code = 403
+    code = "wrong_password"
+
+    def __init__(self) -> None:
+        DomainError.__init__(self, "The password is not correct.")
+
+
+class PasswordUnchangedError(DomainError):
+    """The new password is the current one."""
+
+    status_code = 422
+    code = "password_unchanged"
+
+
 class RegistrationClosedError(DomainError):
     """Sign-up is switched off (REGISTRATION_ENABLED=false). The same answer for every request."""
 

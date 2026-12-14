@@ -12,7 +12,7 @@ from app.core.client_address import client_address
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AuthenticationError, RegistrationClosedError
 from app.core.rate_limit import AttemptStore, counting_failures, enforce
-from app.core.security import decode_access_token
+from app.core.security import decode_access_claims
 from app.core.url_safety import Resolver, system_resolver
 from app.db.session import get_session
 from app.models import User
@@ -47,9 +47,15 @@ async def get_current_user(
     """The logged-in user, from the access token. Raises 401 if absent, invalid or expired."""
     if credentials is None:
         raise AuthenticationError("Not authenticated")
-    user_id = decode_access_token(credentials.credentials, settings.secret_key.get_secret_value())
-    user = await auth_service.get_user(session, user_id)
+    claims = decode_access_claims(credentials.credentials, settings.secret_key.get_secret_value())
+    user = await auth_service.get_user(session, claims.user_id)
     if user is None:  # a valid token whose user has since been deleted
+        raise AuthenticationError("Not authenticated")
+    if user.password_changed_at is not None and claims.issued_at < int(
+        user.password_changed_at.timestamp()
+    ):
+        # Issued before the last password change. Both are in whole seconds, so a token made in
+        # the same second as the change, before it, is still accepted: a window of under a second.
         raise AuthenticationError("Not authenticated")
     return user
 

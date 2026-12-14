@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import secrets
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 
@@ -67,8 +68,20 @@ def create_access_token(
     return jwt.encode(payload, secret_key, algorithm=ALGORITHM)
 
 
+@dataclass(frozen=True)
+class AccessClaims:
+    user_id: uuid.UUID
+    issued_at: int  # the token's `iat`, in whole seconds since the epoch
+
+
 def decode_access_token(token: str, secret_key: str) -> uuid.UUID:
     """Return the user id in a valid access token, or raise AuthenticationError."""
+    return decode_access_claims(token, secret_key).user_id
+
+
+def decode_access_claims(token: str, secret_key: str) -> AccessClaims:
+    """Return who a valid access token is for and when it was issued, or raise
+    AuthenticationError."""
     try:
         payload = jwt.decode(
             token,
@@ -78,8 +91,12 @@ def decode_access_token(token: str, secret_key: str) -> uuid.UUID:
         )
         if payload.get("type") != ACCESS_TOKEN_TYPE:
             raise AuthenticationError("Invalid or expired token")
-        return uuid.UUID(payload["sub"])
-    except (jwt.PyJWTError, ValueError) as error:  # bad signature, expired, malformed, bad uuid
+        return AccessClaims(uuid.UUID(payload["sub"]), int(payload["iat"]))
+    except (
+        jwt.PyJWTError,
+        ValueError,
+        TypeError,
+    ) as error:  # bad signature, expired, malformed, bad uuid
         raise AuthenticationError("Invalid or expired token") from error
 
 
