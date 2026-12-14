@@ -112,6 +112,7 @@ job-radar/
 │   │   └── inputs_hash.py      # match_inputs_hash: the identity of everything one score read
 │   ├── tasks/                  # Celery tasks (thin wrappers around services) + Redis helpers
 │   │   ├── celery_app.py       # config, the two queues (celery, embed) and the beat schedule
+│   │   ├── heartbeat.py        # beat_heartbeat: the Redis key that proves beat and a worker are alive
 │   │   ├── common.py           # session factory for a task, ENQUEUE_ERRORS, RETRYABLE_ERRORS (no LLM import)
 │   │   ├── embedding.py        # embed_job, embed_cv, sweep_embeddings; imports no LLM client and no HTTP library (a test checks it)
 │   │   ├── matching.py         # score_user_matches, sweep_matches, publishing with a dedup key, the re-score requests the other tasks make; main queue, loads no model, imports no LLM client
@@ -171,6 +172,12 @@ job-radar/
   any `OSError` with no driver frame in its traceback stay a 500. Consequence for new code: **do
   not hold a transaction open across slow work** (a request body, a subprocess, a network call);
   commit first, as `PUT /cv` does before it reads the body.
+- **Background liveness** (`app/tasks/heartbeat.py`): beat sends `beat_heartbeat` every 60 s, a
+  main-queue worker runs it and writes the Redis key `heartbeat:beat` with a 5-minute expiry, so the
+  key exists only while beat AND a worker are alive. It is not part of `/health/ready` (a stalled
+  worker must not make the API look down). `deploy/health-check.sh` reads it, checks the health of
+  `api`, `worker`, `worker-embed` and `web`, and that some active source was synced (or created)
+  within two ingest intervals, and lists every problem in one `UNHEALTHY` line plus the `/fail` ping.
 - **Health:** `GET /api/v1/health` is liveness and asks nothing else. `GET /api/v1/health/ready`
   (`services/readiness.py`, `tasks/readiness.py`) is readiness: the database (`SELECT 1`) and
   Redis (one PING, no retries) side by side, 2 s each; 200 or 503 `not_ready`, and `checks` holds

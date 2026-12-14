@@ -271,10 +271,22 @@ was and was not tried"). **Not tried:** the whole-server recovery above.
 Alerts are **log lines plus the readiness endpoint** (decision recorded in `DEPLOYMENT.md`); there
 is no outside service built in. Two small scripts make those two reach you:
 
-`deploy/health-check.sh`, run every 5 minutes by cron on the server, asks (1) the API's readiness
-from inside its container (the API is not public, so it cannot be asked from outside) and (2) the
-public sign-in page through the real name, certificate and Caddy. If both pass it calls
-`HEALTH_PING_URL`; if not, it calls `HEALTH_PING_URL/fail` and writes an error to the system log.
+`deploy/health-check.sh`, run every 5 minutes by cron on the server, asks five things:
+
+1. the API's readiness from inside its container (the API is not public, so it cannot be asked from
+   outside);
+2. the public sign-in page through the real name, certificate and Caddy;
+3. **is background work running?** Beat sends `beat_heartbeat` every minute and a worker writes the
+   Redis key `heartbeat:beat` (expiry 5 minutes). No key means beat is not scheduling or no worker
+   is taking tasks (`app/tasks/heartbeat.py`);
+4. whether the `api`, `worker`, `worker-embed` and `web` containers report **healthy**. Compose
+   does not restart an unhealthy container, so without this a hung worker would go unnoticed;
+5. **did ingestion run?** If any source is active, at least one must have been synced (or created)
+   within two ingest intervals (`INGEST_INTERVAL_MINUTES`, read from `.env.prod`, default 30). One
+   broken feed does not trip this; every feed failing, or ingestion not running, does.
+
+If all pass it calls `HEALTH_PING_URL`; if not, it calls `HEALTH_PING_URL/fail` and writes one
+error to the system log that lists every problem found, not only the first.
 
 The ping goes to a **dead-man's-switch** service, which alerts you (by email, push or chat) when a
 ping is missing or says `/fail`. That also covers the whole server being down, which a script on the
@@ -298,6 +310,11 @@ grace time of a few hours for the nightly backup. Then a backup that stops arriv
 within a day. Without an outside service: cron mails a job's output to `MAILTO` if the server has a
 mail program set up, and `health-check.sh` writes its problem to stderr, so `MAILTO=you@example.com`
 at the top of the crontab is enough, **once mail works from that server** (not set up here).
+
+Not covered: a task that runs but does the wrong thing (the sweep line below is for failures), an
+unhealthy `beat` container (it has no healthcheck; the heartbeat covers it), and the `embed` queue
+(`worker-embed` is checked by its container health only). Restarting an unhealthy container is not
+automated on purpose: an autoheal sidecar needs access to the Docker socket.
 
 The other signal is the logs: an error line `Sweep <name> has failed 3 times in a row` means a
 background sweep is broken (`docker compose logs worker | grep "has failed"`).
