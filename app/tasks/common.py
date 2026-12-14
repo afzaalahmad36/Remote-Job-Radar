@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.core.config import Settings
+from app.db.engine_options import TASK, engine_options
 
 # What publishing a task can raise when Redis is unreachable. A failed publish is logged, never
 # raised into the caller: ingestion must not fail because extraction could not be queued, since the
@@ -37,7 +38,7 @@ async def session_factory(settings: Settings) -> AsyncIterator[SessionFactory]:
     connections that belong to *its* loop, so a task must not use it. NullPool means no
     connection outlives the task, and `dispose()` closes the engine before the loop ends.
     """
-    engine = create_async_engine(settings.database_url, poolclass=NullPool, hide_parameters=True)
+    engine = create_async_engine(settings.database_url, poolclass=NullPool, **engine_options(TASK))
     try:
         yield async_sessionmaker(engine, expire_on_commit=False)
     finally:

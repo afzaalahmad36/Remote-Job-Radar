@@ -1,10 +1,16 @@
+import logging
 import uuid
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy import exc as sa_exc
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.core.logging import exception_name
+
+logger = logging.getLogger(__name__)
 
 
 class DomainError(Exception):
@@ -142,6 +148,20 @@ class NotReadyError(DomainError):
         self.extra = {"checks": checks}
 
 
+class DatabaseUnavailableError(DomainError):
+    """The database could not answer in time (down, overloaded, or a query ran too long).
+
+    Not raised by services: `handle_database_failure` turns the driver's own errors into it, so
+    the answer is a 503 the client can retry, not a bare 500.
+    """
+
+    status_code = 503
+    code = "database_unavailable"
+
+    def __init__(self) -> None:
+        super().__init__("The database is not answering. Try again shortly.", {"Retry-After": "5"})
+
+
 class RateLimitError(DomainError):
     status_code = 429
     code = "rate_limited"
@@ -189,7 +209,47 @@ def jsonable_errors(exc: RequestValidationError) -> list[dict[str, Any]]:
     return [{"type": e["type"], "loc": list(e["loc"]), "msg": e["msg"]} for e in exc.errors()]
 
 
+# SQLSTATEs that mean "the database could not do this now", not "this statement is wrong":
+# query cancelled by statement_timeout, idle-in-transaction timeout, server shutting down or
+# restarting, too many connections, and connection failures.
+_UNAVAILABLE_SQLSTATES = frozenset(
+    {"57014", "25P03", "57P01", "57P02", "57P03", "53300", "08000", "08001", "08003", "08006"}
+)
+_DRIVER_PACKAGES = ("sqlalchemy", "asyncpg")
+
+
+def is_database_unavailable(error: BaseException) -> bool:
+    """Did this error come from the database being unreachable or too slow?
+
+    A refused or timed-out connection reaches us as a plain `OSError`/`TimeoutError` (the driver
+    does not wrap it), so those count only when the driver's own code is in the traceback: an
+    `OSError` from anywhere else is a bug and stays a 500.
+    """
+    if isinstance(error, sa_exc.TimeoutError | sa_exc.InterfaceError | sa_exc.OperationalError):
+        return True  # the pool ran dry, the connection broke, or it could not be made
+    if isinstance(error, sa_exc.DBAPIError):
+        return getattr(error.orig, "sqlstate", None) in _UNAVAILABLE_SQLSTATES
+    if isinstance(error, OSError):  # includes TimeoutError and ConnectionError
+        frames = error.__traceback__
+        while frames is not None:
+            if any(name in frames.tb_frame.f_code.co_filename for name in _DRIVER_PACKAGES):
+                return True
+            frames = frames.tb_next
+    return False
+
+
+async def handle_database_failure(request: Request, exc: Exception) -> JSONResponse:
+    """503 for a database that did not answer; any other error goes on as the 500 it is."""
+    if not is_database_unavailable(exc):
+        raise exc
+    # The type only: an exception's message can quote what was sent (app/core/logging.py).
+    logger.warning("The database did not answer: %s", exception_name(exc))
+    return await handle_domain_error(request, DatabaseUnavailableError())
+
+
 def register_exception_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(sa_exc.SQLAlchemyError, handle_database_failure)
+    app.add_exception_handler(OSError, handle_database_failure)
     app.add_exception_handler(DomainError, handle_domain_error)
     app.add_exception_handler(StarletteHTTPException, handle_http_exception)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
