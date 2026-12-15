@@ -1,5 +1,7 @@
 """scripts/send_test_email.py: asks first, never prints a secret, and says what a failure means."""
 
+import re
+
 import pytest
 
 from app.email.base import EmailError, FailureKind, Purpose
@@ -49,7 +51,8 @@ def test_it_shows_where_it_will_send_asks_and_sends_one_fixed_email_with_no_link
 
     out = capsys.readouterr().out
     assert code == 0
-    assert "smtp.example.com:587" in out and TO in out and "noreply@jobs.example.com" in out
+    assert re.search(r"Server:\s+smtp\.example\.com:587", out) and TO in out
+    assert "noreply@jobs.example.com" in out
     [sent] = mailer.sent
     assert sent.to == TO and sent.purpose is Purpose.TEST and "http" not in sent.body
 
