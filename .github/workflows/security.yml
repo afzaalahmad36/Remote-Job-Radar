@@ -1,0 +1,81 @@
+name: Security audits
+
+# Do the dependencies we lock have known vulnerabilities? New advisories are published without any
+# change of ours, so this also runs every week, not only when a lockfile changes. A pull request
+# runs it only when a lockfile or this file changes: otherwise an advisory published overnight would
+# turn every unrelated pull request red. For that reason it must NOT be a required check (a
+# workflow skipped by `paths` never reports, and a required check that never reports blocks merges).
+#
+# What to do when it fails: docs/SECURITY.md, "A failed audit".
+
+on:
+  pull_request:
+    paths:
+      - uv.lock
+      - pyproject.toml
+      - frontend/package.json
+      - frontend/package-lock.json
+      - .github/audit-ignore.txt
+      - .github/workflows/security.yml
+  schedule:
+    - cron: "23 5 * * 1" # Mondays, 05:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  python:
+    name: Python dependencies (pip-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+
+      # Its own step, and a plain assignment: `echo "x=$(cmd)"` would hide a failing `cmd`. A line of
+      # the file without a reason, or past its review date, fails here.
+      - name: Accepted advisories are valid and not overdue
+        id: ignores
+        run: |
+          args="$(python3 -m scripts.audit_ignore .github/audit-ignore.txt)"
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+
+      # The locked runtime dependencies with their hashes (no dev tools: they never reach the image).
+      # pip-audit is not a dependency of the project: it is run as a tool, at a pinned version.
+      # --strict: a package it could not check is a failure, not a pass.
+      - name: Audit the locked runtime dependencies
+        env:
+          IGNORES: ${{ steps.ignores.outputs.args }}
+        run: |
+          uv export --locked --no-dev --no-emit-project --quiet > requirements.txt
+          # $IGNORES is unquoted on purpose: it is several words (`--ignore-vuln ID ...`).
+          # shellcheck disable=SC2086
+          uvx pip-audit==2.10.1 --requirement requirements.txt --require-hashes --no-deps \
+            --disable-pip --strict $IGNORES
+
+  npm:
+    name: npm dependencies (npm audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: frontend/.nvmrc
+
+      # Runtime and development packages together: the build tools run in CI and on developers'
+      # machines. High and critical fail the job; lower ones are listed in the log. npm has no list
+      # of accepted advisories: fix it (`npm audit fix`, or an override) rather than ignore it.
+      - name: Audit
+        run: npm audit --audit-level=high
