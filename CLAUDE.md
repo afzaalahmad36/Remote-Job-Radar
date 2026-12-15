@@ -52,6 +52,7 @@ job-radar/
 ├── docker-compose.prod.yml     # standalone stack for one Linux server with Caddy; NOT deployed (docs/PRODUCTION_SERVER.md)
 ├── .github/                    # workflows/ (ci, security, image-scan, codeql), dependabot.yml, audit-ignore.txt
 ├── .trivyignore.yaml           # findings the image scan accepts (each with a reason and an expiry); empty
+│   ├── email/                  # Mailer interface, EmailMessage, SMTP and console adapters, factory, templates (the text of every email)
 ├── .env.prod.example           # placeholders for it; the real .env.prod is git-ignored
 ├── deploy/                     # caddy/Caddyfile, postgres/ (roles.sql, grants.sql, init/10-roles.sh), backup.sh (age, public keys only), restore.sh, health-check.sh
 ├── Dockerfile
@@ -125,7 +126,7 @@ job-radar/
 │   ├── integration/
 │   ├── conftest.py
 │   └── *_helpers.py, fakes.py  # shared setup and test doubles
-├── scripts/                    # manual CLI helpers: try_extraction, eval_label, eval_*, recompute_extractions, calibrate_similarity, eval_match_sheet / eval_match_label / eval_match_score (the matching evaluation, docs/MATCHING.md section 10), seed_demo (never run by CI or app code; the web-e2e CI job does run seed_demo), create_user (makes or deletes one account by hand when sign-up is closed: random password printed once, refuses `ENV=production` without `--allow-production`, writes only to a database named `jobradar`), export_openapi (writes frontend/openapi.json; a test fails if it is stale), plus check_no_cv_files (rejects CV files and database dumps; run by pre-commit and by a test), db_guard (the one place a script opens a database engine) and audit_ignore (reads `.github/audit-ignore.txt` for the security workflow; standard library only)
+├── scripts/                    # manual CLI helpers: try_extraction, eval_label, eval_*, recompute_extractions, calibrate_similarity, eval_match_sheet / eval_match_label / eval_match_score (the matching evaluation, docs/MATCHING.md section 10), seed_demo (never run by CI or app code; the web-e2e CI job does run seed_demo), create_user (makes or deletes one account by hand when sign-up is closed: random password printed once, refuses `ENV=production` without `--allow-production`, writes only to a database named `jobradar`), export_openapi (writes frontend/openapi.json; a test fails if it is stale), plus check_no_cv_files (rejects CV files and database dumps; run by pre-commit and by a test) db_guard (the one place a script opens a database engine), send_test_email (sends ONE fixed test email to check the SMTP settings; asks first, never prints the password) and audit_ignore (reads `.github/audit-ignore.txt` for the security workflow; standard library only)
 └── frontend/                   # Next.js app (Phase 6: sign-in, matches, jobs, sources, CV, skills, preferences and the account page (change password, delete account: own routes under src/app/api/account, because they clear the cookies); Phase 5: the applications board; its own Dockerfile and the Compose service `web`; see frontend/README.md). src/lib/matches/explain.ts mirrors app/matching/reasons.py by hand. The browser never calls the API: src/lib/server/ holds tokens, refresh and the forwarding allow-list
 ```
 
@@ -145,6 +146,23 @@ job-radar/
 - **Request IDs** (`app/core/request_id.py`): every response has `X-Request-ID`, made by the API
   (one sent by a client is ignored), and every log line written while the request is handled,
   Uvicorn's access and error lines included, has `request_id`. Task lines have none.
+- **Email** (`app/email/`, `services/email_delivery.py`, `tasks/email_cap.py`; settings `EMAIL_PROVIDER`
+  `none` (default) | `smtp` | `console`, `EMAIL_FROM`, `PUBLIC_APP_URL`, `SMTP_*`, `EMAIL_DAILY_CAP`): a
+  `Mailer` interface (`base.py`) with an SMTP adapter on the standard library (`smtplib` in a worker
+  thread, no dependency; TLS is verified, `starttls` that the server does not offer **fails**
+  instead of falling back; the message is pure 7-bit on the wire) and a development `console`
+  adapter (refused in production: its log would hold working links). `EmailMessage` is ONE plain
+  address, a one-line subject and a body, validated on construction (no header injection), and its
+  `repr` hides address and body. A failure is only a `FailureKind` (`transient`, `rejected`,
+  `config`), never the server's words (they repeat the address). `templates.py` holds all the text:
+  fixed wording, links built from `PUBLIC_APP_URL` (never a request's Host header) with the token
+  in the `#fragment`, so no server, log or Referer ever sees it. `deliver()` counts BEFORE sending
+  (a failed send counts, so a retry loop hits the cap), drops over `EMAIL_DAILY_CAP` with one warning
+  a day, and sends anyway when the Redis counter is down (a reset must not wait on a counter). Nothing
+  logs an address, a link or an SMTP reply. `EMAIL_PROVIDER=none` sends nothing; nothing in the app
+  sends email yet (password reset and email confirmation are the next changes). Check a setup by
+  hand with `scripts/send_test_email.py`. The prod compose sets `PUBLIC_APP_URL` from the same
+  expression as the web server's `APP_ORIGIN`.
 - **Supply chain** (`.github/`, `docs/SECURITY.md`): `security.yml` runs `pip-audit` (pinned,
   `--require-hashes --strict`, on `uv export --locked --no-dev`) and `npm audit --audit-level=high`
   on a pull request that changes a lockfile and every Monday; it is **not a required check** (a
@@ -840,6 +858,17 @@ MATCH_SIMILARITY_FLOOR=0.715
 MATCH_SIMILARITY_CEILING=0.86
 MATCH_FAILED_FILTER_CAP=30
 MATCH_CANDIDATES=200
+# Email (docs/PRODUCTION_SERVER.md, "Email"). none sends nothing; smtp; console (development only).
+EMAIL_PROVIDER=none
+EMAIL_FROM=
+PUBLIC_APP_URL=
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USERNAME=
+SMTP_PASSWORD=
+SMTP_TLS=starttls
+SMTP_TIMEOUT_SECONDS=10
+EMAIL_DAILY_CAP=200
 TELEGRAM_API_ID=
 TELEGRAM_API_HASH=
 TELEGRAM_SESSION_PATH=./.sessions/telegram
