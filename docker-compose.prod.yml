@@ -47,6 +47,9 @@ x-app: &app
     LLM_EXTRACTION_ENABLED: "false"
     GEMINI_API_KEY: ""
     REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:?set REGISTRATION_ENABLED to true or false in .env.prod}
+    # The address links in emails point at: the same one the web server is told it is opened at (see
+    # `web`, APP_ORIGIN). It is only read when EMAIL_PROVIDER is not none.
+    PUBLIC_APP_URL: ${APP_ORIGIN:-https://${SITE_ADDRESS:?set SITE_ADDRESS in .env.prod}}
     # Up to 2 PDFs are read at once, each in its own process capped at this much address space.
     # Measured: a 10-page, 28,000-character PDF needs 35 MiB and reads fine under a 64 MB cap, so
     # 128 leaves room, and a hostile PDF can use 2 x 128 MB at most instead of 2 x 512 MB (the

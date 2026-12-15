@@ -1,6 +1,9 @@
+import ipaddress
 import re
+from email.utils import parseaddr
 from functools import lru_cache
 from typing import Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +16,7 @@ from app.core.quotas import (
     DEFAULT_MAX_SOURCES,
     Quotas,
 )
+from app.email.base import is_plain_address
 
 MIN_PRODUCTION_SECRET_LENGTH = 32
 # The passwords of the examples in this repo (docker-compose.yml, .env.example).
@@ -83,6 +87,30 @@ class Settings(BaseSettings):
     # retries, re-scores and CV uploads have buckets of their own).
     write_rate_limit_attempts: int = Field(default=60, gt=0)
     write_rate_limit_window_seconds: int = Field(default=60, gt=0)
+
+    # --- Email (all optional: with the defaults nothing is ever sent) -----------------------
+    # "none" sends nothing. "smtp" sends through the server below. "console" writes each email to
+    # the log, for development only (it would put working links in a production log, so it is
+    # refused there).
+    email_provider: Literal["none", "smtp", "console"] = "none"
+    # `address@example.com` or `Name <address@example.com>`. The domain needs SPF and DKIM set up at
+    # its DNS, or mail from it lands in spam.
+    email_from: str = ""
+    # The address the dashboard is opened at, such as https://jobs.example.com, no path. Links in
+    # emails are built from this, never from a request's Host header (which a visitor controls).
+    public_app_url: str = ""
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    # starttls: port 587, upgraded to TLS. tls: port 465, TLS from the start. none: clear text, for
+    # a server on this machine only (refused in production).
+    smtp_tls: Literal["starttls", "tls", "none"] = "starttls"
+    smtp_timeout_seconds: float = Field(default=10.0, gt=0, le=30.0)
+    # Emails sent in one UTC day, all kinds together. A free plan has a daily limit of its own, and
+    # a burst of resets would harm the sender's reputation. Over it, emails are dropped and one
+    # warning is logged (the request that asked still succeeds).
+    email_daily_cap: int = Field(default=200, ge=1)
 
     # --- LLM extraction (all optional: with the defaults nothing ever calls a provider) ---------
     # "none" = rules only. "fake" is for local development and is refused in production.
@@ -156,6 +184,34 @@ class Settings(BaseSettings):
     embedding_model_revision: str = "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
     # Where the weights are (fastembed's cache layout). The image puts them in /models.
     embedding_cache_dir: str = "/models"
+
+    @field_validator("email_provider", mode="before")
+    @classmethod
+    def _blank_email_provider_means_none(cls, value: object) -> object:
+        """A bare `EMAIL_PROVIDER=` is "off"."""
+        return "none" if isinstance(value, str) and not value.strip() else value
+
+    @model_validator(mode="after")
+    def _check_email_settings(self) -> Self:
+        if self.email_provider == "none":
+            return self
+        if self.email_provider == "console" and self.env == "production":
+            raise ValueError("EMAIL_PROVIDER=console is not allowed in production")
+        address = parseaddr(self.email_from)[1]
+        if not is_plain_address(address) or any(ord(ch) < 32 for ch in self.email_from):
+            raise ValueError("EMAIL_FROM must be an address, or `Name <address>`")
+        _check_public_app_url(self.public_app_url, production=self.env == "production")
+        if self.email_provider != "smtp":
+            return self
+        if not self.smtp_host.strip():
+            raise ValueError("EMAIL_PROVIDER=smtp needs SMTP_HOST")
+        if bool(self.smtp_username) != bool(self.smtp_password.get_secret_value()):
+            raise ValueError("SMTP_USERNAME and SMTP_PASSWORD go together: set both or neither")
+        if self.smtp_tls == "none" and self.env == "production":
+            raise ValueError(
+                "SMTP_TLS=none sends passwords and mail in clear text: not in production"
+            )
+        return self
 
     @field_validator("proxy_shared_secret")
     @classmethod
@@ -303,6 +359,39 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+
+def _check_public_app_url(value: str, *, production: bool) -> None:
+    """PUBLIC_APP_URL must be exactly an origin: it is put in front of a path and a token."""
+    try:
+        parts = urlsplit(value)
+        host = parts.hostname or ""
+        parts.port  # noqa: B018  (raises ValueError for a malformed port)
+    except ValueError:
+        raise ValueError("PUBLIC_APP_URL is not a valid address") from None
+    if parts.scheme not in ("http", "https") or not host:
+        raise ValueError("PUBLIC_APP_URL must look like https://jobs.example.com")
+    if (
+        parts.username
+        or parts.password
+        or parts.path not in ("", "/")
+        or parts.query
+        or parts.fragment
+    ):
+        raise ValueError("PUBLIC_APP_URL must be an origin only: no path, query or credentials")
+    if parts.scheme == "http" and (production or not _is_loopback(host)):
+        raise ValueError(
+            "PUBLIC_APP_URL must use https (http is for this machine, outside production)"
+        )
+
+
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 @lru_cache

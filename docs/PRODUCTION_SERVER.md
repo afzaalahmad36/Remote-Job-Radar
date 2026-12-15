@@ -318,6 +318,48 @@ Three roles, so that a bug or a break-in in the application cannot become contro
 **Tried:** the `restore.sh` path, with a real age key, against a throwaway database (see "What
 was and was not tried"). **Not tried:** the whole-server recovery above.
 
+## Email
+
+The app can send email through any SMTP server. **Nothing sends email yet**: the settings and the
+sender are in place so that password reset and email confirmation (the next changes) can use them.
+Until then, setting it up only lets you check that it works.
+
+1. **Choose a provider.** Any service that gives you an SMTP host, a login and a way to send from
+   your own domain: a transactional-email service, or your domain host's mail. Free plans exist but
+   have a daily limit and terms of their own, so read the current ones yourself. This project does
+   not pick one for you, and was **not** tried against any real provider.
+2. **Set up the sending domain.** Mail from a domain that has no **SPF**, **DKIM** and **DMARC**
+   records lands in spam or is refused. The provider's instructions give the DNS records to add;
+   do this before relying on a reset email.
+3. **Fill in `.env.prod`** (the commented block in `.env.prod.example`): `EMAIL_PROVIDER=smtp`,
+   `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_TLS`.
+   `PUBLIC_APP_URL` is set for you from `SITE_ADDRESS`: links in emails are built from it, never
+   from a request's `Host` header, which a visitor controls.
+   - `SMTP_TLS=starttls` with port 587, or `tls` with port 465. The certificate is checked. `none`
+     (clear text) is refused in production, and so is `EMAIL_PROVIDER=console` (it writes every
+     email, links included, to the log).
+   - `SMTP_PASSWORD` is in `.env.prod`, which every app container receives (`env_file`), though only
+     the worker sends. A separate env file per service is future work.
+4. **Test it with one real email**, from inside the running stack:
+
+   ```bash
+   prod up -d
+   prod exec api python -m scripts.send_test_email you@example.com
+   ```
+
+   It shows where it will send (never the password), asks, and sends a fixed text with no link. On
+   failure it says which kind (`transient`: the server was unreachable or busy; `rejected`: it
+   refused the recipient; `config`: it refused our login, From address or TLS) and what to check.
+   Look in the spam folder too: if it is there, the DNS records of step 2 are missing.
+
+**Limits.** At most `EMAIL_DAILY_CAP` emails a UTC day (200 by default), all kinds together, counted
+in Redis. Over it, emails are dropped and one warning is logged. If Redis cannot be reached the cap
+is skipped and the email is sent: a reset is what the user is waiting for.
+
+**What is never written down.** Not the address, the text of an email, a link or the server's
+answer: the log has the purpose, the kind of failure and the exception's type. Text that is not
+plain ASCII is sent encoded, so an old mail relay cannot damage it.
+
 ## Watching it
 
 Alerts are **log lines plus the readiness endpoint** (decision recorded in `DEPLOYMENT.md`); there

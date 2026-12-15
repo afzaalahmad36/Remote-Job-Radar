@@ -133,6 +133,16 @@ def test_the_database_is_not_published_and_its_password_is_required(
     assert services["db"]["environment"]["APP_DB_PASSWORD"].startswith("${APP_DB_PASSWORD:?")
 
 
+@pytest.mark.parametrize("name", APP_SERVICES)
+def test_links_in_emails_point_at_the_address_the_web_server_is_opened_at(
+    services: dict[str, Any], name: str
+) -> None:
+    """One address, built the same way for both: they must never drift apart."""
+    web_origin = services["web"]["environment"]["APP_ORIGIN"]
+
+    assert services[name]["environment"]["PUBLIC_APP_URL"] == web_origin
+
+
 def test_the_running_application_connects_as_the_restricted_role_never_the_superuser(
     services: dict[str, Any],
 ) -> None:

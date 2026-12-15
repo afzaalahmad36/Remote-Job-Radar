@@ -3,6 +3,7 @@
 import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -262,3 +263,34 @@ class FakeAttemptStore:
             raise AttemptStoreUnavailable("down")
         if self.counts.get(key, 0) > 0:
             self.counts[key] -= 1
+
+
+class FakeMailer:
+    """Keeps every message it is asked to send. `fail_with` makes the next sends fail."""
+
+    name = "fake"
+
+    def __init__(self) -> None:
+        self.sent: list[Any] = []
+        self.fail_with: Any = None  # an EmailError to raise instead of sending
+        self.attempts = 0
+
+    async def send(self, message: Any) -> None:
+        self.attempts += 1
+        if self.fail_with is not None:
+            raise self.fail_with
+        self.sent.append(message)
+
+
+class FakeDailyCounter:
+    """The daily email count in memory, by day. `down` makes it raise, as Redis being down would."""
+
+    def __init__(self) -> None:
+        self.counts: dict[str, int] = {}
+        self.down = False
+
+    async def increment(self, day: str) -> int:
+        if self.down:
+            raise ConnectionError("redis is down")
+        self.counts[day] = self.counts.get(day, 0) + 1
+        return self.counts[day]
