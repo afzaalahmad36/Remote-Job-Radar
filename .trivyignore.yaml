@@ -1,0 +1,16 @@
+# Findings the image scan (.github/workflows/image-scan.yml) is told to accept.
+#
+# The default is to FIX: rebuild, or update the package. Accept one only when the vulnerable code
+# cannot be reached here AND no fixed version exists yet. Each entry needs `statement` (why it does
+# not apply here) and `expired_at`; Trivy stops honouring an entry after that date, so the finding
+# comes back and the scan fails again. A test refuses an entry without either.
+#
+# Example (do not uncomment without a real reason):
+#
+#   vulnerabilities:
+#     - id: CVE-2026-00000
+#       statement: only reachable through a feature this image does not use
+#       expired_at: 2027-03-01
+#
+# Empty on purpose: nothing is accepted today.
+vulnerabilities: []
