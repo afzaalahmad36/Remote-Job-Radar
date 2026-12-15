@@ -54,6 +54,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HF_HUB_OFFLINE=1 \
     FASTEMBED_CACHE_PATH=/models
 
+# Security updates published after the base image was built (the scan in
+# .github/workflows/image-scan.yml found fixable ones in libc, openssl and zstd). The cost: the
+# operating-system layer is no longer the same bytes on every build, it is whatever Debian offers
+# that day. The weekly scan rebuilds it, so a bad update shows up within a week.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 # The app runs as an unprivileged user, so a bug in it cannot act as root in the container.
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
 

@@ -50,7 +50,8 @@ job-radar/
 ├── docker-compose.yml
 ├── docker-compose.demo.yml     # overlay: a second copy of the stack for a tunnel demo (docs/DEMO_TUNNEL.md)
 ├── docker-compose.prod.yml     # standalone stack for one Linux server with Caddy; NOT deployed (docs/PRODUCTION_SERVER.md)
-├── .github/                    # workflows/ci.yml, workflows/security.yml, dependabot.yml, audit-ignore.txt
+├── .github/                    # workflows/ (ci, security, image-scan, codeql), dependabot.yml, audit-ignore.txt
+├── .trivyignore.yaml           # findings the image scan accepts (each with a reason and an expiry); empty
 ├── .env.prod.example           # placeholders for it; the real .env.prod is git-ignored
 ├── deploy/                     # caddy/Caddyfile, postgres/ (roles.sql, grants.sql, init/10-roles.sh), backup.sh (age, public keys only), restore.sh, health-check.sh
 ├── Dockerfile
@@ -155,8 +156,19 @@ job-radar/
   Every GitHub Action is pinned to a full commit SHA with its version in a comment; for an
   annotated tag use the peeled `^{}` commit, not the tag object (a test checks the format).
   Workflows may only read the repository. Dependabot alerts, secret scanning and branch
-  protection are repository settings, listed in `docs/SECURITY.md`. Not done yet: image scanning
-  (Trivy) and CodeQL.
+  protection are repository settings, listed in `docs/SECURITY.md`. **Image scan**
+  (`image-scan.yml`, Trivy through its pinned action): builds both images as CI does; the CHECKS fail
+  on a fixable CRITICAL vulnerability and on any HIGH or CRITICAL secret, never on an unfixed
+  finding (the Debian bases carry dozens, red for good otherwise); the REPORT of all HIGH and
+  CRITICAL goes to the Security tab as SARIF, off pull requests only. `.trivyignore.yaml` accepts a
+  finding with `statement` and `expired_at` (Trivy stops honouring it after that date; a test
+  refuses an entry without either). Both Dockerfiles run `apt-get upgrade` in the final stage (the
+  Node image is pinned exactly, so its packages would stay old) and the web runtime has no npm,
+  npx, corepack or yarn (nothing runs them; they held 33 findings): the OS layer is therefore not
+  bit-for-bit reproducible. **CodeQL** (`codeql.yml`, python and javascript-typescript, no build,
+  default queries) reports to the Security tab and never fails the workflow; code scanning's
+  "default setup" must stay off. Only the two scanning jobs may hold `security-events: write`
+  (a test). Not scanned: the third-party images the production stack pulls.
 - **Quotas** (`app/core/quotas.py`, `services/quota_service.py`; settings `MAX_SOURCES_PER_USER` 20,
   `MAX_APPLICATIONS_PER_USER` 1,000, `MAX_JOBS_PER_USER` 5,000, `WRITE_RATE_LIMIT_ATTEMPTS` /
   `_WINDOW_SECONDS` 60 / 60): `POST /sources` and `POST /applications` past the limit are **409
