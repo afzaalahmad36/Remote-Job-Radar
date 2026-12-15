@@ -50,6 +50,8 @@ job-radar/
 ├── docker-compose.yml
 ├── docker-compose.demo.yml     # overlay: a second copy of the stack for a tunnel demo (docs/DEMO_TUNNEL.md)
 ├── docker-compose.prod.yml     # standalone stack for one Linux server with Caddy; NOT deployed (docs/PRODUCTION_SERVER.md)
+├── .github/                    # workflows/ (ci, security, image-scan, codeql), dependabot.yml, audit-ignore.txt
+├── .trivyignore.yaml           # findings the image scan accepts (each with a reason and an expiry); empty
 │   ├── email/                  # Mailer interface, EmailMessage, SMTP and console adapters, factory, templates (the text of every email)
 ├── .env.prod.example           # placeholders for it; the real .env.prod is git-ignored
 ├── deploy/                     # caddy/Caddyfile, postgres/ (roles.sql, grants.sql, init/10-roles.sh), backup.sh (age, public keys only), restore.sh, health-check.sh
@@ -124,7 +126,7 @@ job-radar/
 │   ├── integration/
 │   ├── conftest.py
 │   └── *_helpers.py, fakes.py  # shared setup and test doubles
-├── scripts/                    # manual CLI helpers: try_extraction, eval_label, eval_*, recompute_extractions, calibrate_similarity, eval_match_sheet / eval_match_label / eval_match_score (the matching evaluation, docs/MATCHING.md section 10), seed_demo (never run by CI or app code; the web-e2e CI job does run seed_demo), create_user (makes or deletes one account by hand when sign-up is closed: random password printed once, refuses `ENV=production` without `--allow-production`, writes only to a database named `jobradar`), export_openapi (writes frontend/openapi.json; a test fails if it is stale), plus check_no_cv_files (rejects CV files and database dumps; run by pre-commit and by a test) db_guard (the one place a script opens a database engine) and send_test_email (sends ONE fixed test email to check the SMTP settings; asks first, never prints the password)
+├── scripts/                    # manual CLI helpers: try_extraction, eval_label, eval_*, recompute_extractions, calibrate_similarity, eval_match_sheet / eval_match_label / eval_match_score (the matching evaluation, docs/MATCHING.md section 10), seed_demo (never run by CI or app code; the web-e2e CI job does run seed_demo), create_user (makes or deletes one account by hand when sign-up is closed: random password printed once, refuses `ENV=production` without `--allow-production`, writes only to a database named `jobradar`), export_openapi (writes frontend/openapi.json; a test fails if it is stale), plus check_no_cv_files (rejects CV files and database dumps; run by pre-commit and by a test) db_guard (the one place a script opens a database engine), send_test_email (sends ONE fixed test email to check the SMTP settings; asks first, never prints the password) and audit_ignore (reads `.github/audit-ignore.txt` for the security workflow; standard library only)
 └── frontend/                   # Next.js app (Phase 6: sign-in, matches, jobs, sources, CV, skills, preferences and the account page (change password, delete account: own routes under src/app/api/account, because they clear the cookies); Phase 5: the applications board; its own Dockerfile and the Compose service `web`; see frontend/README.md). src/lib/matches/explain.ts mirrors app/matching/reasons.py by hand. The browser never calls the API: src/lib/server/ holds tokens, refresh and the forwarding allow-list
 ```
 
@@ -161,6 +163,30 @@ job-radar/
   sends email yet (password reset and email confirmation are the next changes). Check a setup by
   hand with `scripts/send_test_email.py`. The prod compose sets `PUBLIC_APP_URL` from the same
   expression as the web server's `APP_ORIGIN`.
+- **Supply chain** (`.github/`, `docs/SECURITY.md`): `security.yml` runs `pip-audit` (pinned,
+  `--require-hashes --strict`, on `uv export --locked --no-dev`) and `npm audit --audit-level=high`
+  on a pull request that changes a lockfile and every Monday; it is **not a required check** (a
+  workflow skipped by `paths` never reports). `.github/audit-ignore.txt` lists accepted advisories
+  as `ID | reason | review by DATE`: a line without a reason, or past its date, fails the audit
+  (`scripts/audit_ignore.py`, stdlib only). The default is to FIX (`uv lock --upgrade-package`).
+  Dependabot (`dependabot.yml`) opens grouped weekly updates and must not touch the Node image
+  (equals `frontend/.nvmrc`) or the Python image's minor version (equals `.python-version`).
+  Every GitHub Action is pinned to a full commit SHA with its version in a comment; for an
+  annotated tag use the peeled `^{}` commit, not the tag object (a test checks the format).
+  Workflows may only read the repository. Dependabot alerts, secret scanning and branch
+  protection are repository settings, listed in `docs/SECURITY.md`. **Image scan**
+  (`image-scan.yml`, Trivy through its pinned action): builds both images as CI does; the CHECKS fail
+  on a fixable CRITICAL vulnerability and on any HIGH or CRITICAL secret, never on an unfixed
+  finding (the Debian bases carry dozens, red for good otherwise); the REPORT of all HIGH and
+  CRITICAL goes to the Security tab as SARIF, off pull requests only. `.trivyignore.yaml` accepts a
+  finding with `statement` and `expired_at` (Trivy stops honouring it after that date; a test
+  refuses an entry without either). Both Dockerfiles run `apt-get upgrade` in the final stage (the
+  Node image is pinned exactly, so its packages would stay old) and the web runtime has no npm,
+  npx, corepack or yarn (nothing runs them; they held 33 findings): the OS layer is therefore not
+  bit-for-bit reproducible. **CodeQL** (`codeql.yml`, python and javascript-typescript, no build,
+  default queries) reports to the Security tab and never fails the workflow; code scanning's
+  "default setup" must stay off. Only the two scanning jobs may hold `security-events: write`
+  (a test). Not scanned: the third-party images the production stack pulls.
 - **Quotas** (`app/core/quotas.py`, `services/quota_service.py`; settings `MAX_SOURCES_PER_USER` 20,
   `MAX_APPLICATIONS_PER_USER` 1,000, `MAX_JOBS_PER_USER` 5,000, `WRITE_RATE_LIMIT_ATTEMPTS` /
   `_WINDOW_SECONDS` 60 / 60): `POST /sources` and `POST /applications` past the limit are **409

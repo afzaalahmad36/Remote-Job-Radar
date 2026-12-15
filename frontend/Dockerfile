@@ -34,6 +34,17 @@ COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 
 # The unprivileged user that comes with the image. The files stay root's, so it cannot change them.
+# Security updates published after the base image was built, and no npm: nothing here runs it (the
+# command is `node server.js`), and the packages bundled inside it were what a scan reported (33 of
+# them, one critical). The node version is pinned exactly and kept equal to .nvmrc, so its Debian
+# packages would otherwise stay as old as that release. Deleting files in a later layer does not
+# shrink the image; it removes the code, not the bytes.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
+       /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
+
 USER node
 
 EXPOSE 3000

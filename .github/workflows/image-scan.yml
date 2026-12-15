@@ -1,0 +1,118 @@
+name: Image scan
+
+# Do the container images we build contain known vulnerabilities or secrets? Both images are built
+# exactly as CI builds them (`docker build`, no model weights) and scanned with Trivy.
+#
+#   * The CHECKS fail the job: a vulnerability that is CRITICAL and has a fix, and any HIGH or
+#     CRITICAL secret in the image layers. Unfixed findings never fail it: nothing we do can clear
+#     them, so a check on them would be red for good.
+#   * The REPORT (weekly, and on pushes to main, never on pull requests) lists every HIGH and
+#     CRITICAL vulnerability, unfixed ones too, in the repository's Security tab.
+#
+# Like the dependency audit, it runs on a pull request only when something that changes an image
+# does, plus every week, and so it must NOT be a required check (a workflow skipped by `paths`
+# never reports). What to do when it fails: docs/SECURITY.md, "A failed image scan".
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - frontend/Dockerfile
+      - .dockerignore
+      - frontend/.dockerignore
+      - uv.lock
+      - pyproject.toml
+      - frontend/package.json
+      - frontend/package-lock.json
+      - .trivyignore.yaml
+      - .github/workflows/image-scan.yml
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - frontend/Dockerfile
+      - .dockerignore
+      - frontend/.dockerignore
+      - uv.lock
+      - pyproject.toml
+      - frontend/package.json
+      - frontend/package-lock.json
+      - .trivyignore.yaml
+      - .github/workflows/image-scan.yml
+  schedule:
+    - cron: "47 5 * * 1" # Mondays, 05:47 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-scan-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scan:
+    name: Scan the ${{ matrix.image }} image
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      security-events: write # only to upload the report to the Security tab
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: api
+            context: .
+          - image: web
+            context: ./frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Build the image
+        run: docker build --tag "scan-${{ matrix.image }}" "${{ matrix.context }}"
+
+      # Both checks set `exit-code: 1`. The action's default Trivy version is pinned by the action
+      # itself, so Dependabot moves the scanner together with the action.
+      - name: Check, no fixable critical vulnerability
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: scan-${{ matrix.image }}
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: .trivyignore.yaml
+          format: table
+
+      - name: Check, no secret in the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: scan-${{ matrix.image }}
+          scanners: secret
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          format: table
+
+      # Not on pull requests: a pull request from a fork has no permission to upload, and a
+      # report of the whole image is not about the change anyway. `limit-severities-for-sarif`:
+      # without it the SARIF output ignores `severity` and lists everything.
+      - name: Report, all high and critical vulnerabilities
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: scan-${{ matrix.image }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          limit-severities-for-sarif: true
+          trivyignores: .trivyignore.yaml
+          format: sarif
+          output: trivy-${{ matrix.image }}.sarif
+          exit-code: "0"
+
+      - name: Upload the report to the Security tab
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-${{ matrix.image }}.sarif
+          category: trivy-${{ matrix.image }}
