@@ -18,7 +18,7 @@ dependencies = [
     "pydantic[email]>=2.14.1",
     "pyjwt>=2.15.1",
     "pypdf>=7.0.1",
-    "sqlalchemy[asyncio]>=2.0,<2.1",
+    "sqlalchemy[asyncio]>=2.0,<2.2",
     "uvicorn>=0.54.0",
 ]
 
