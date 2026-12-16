@@ -13,6 +13,7 @@ let sessions; // session id -> { email, refresh, used: Set, ended }
 let users; // email -> password
 let refreshCalls;
 let down;
+let email; // null: no email set up; else { unconfirmed: Set, links: Map token -> email, last: {} }
 let counter = 0;
 
 function reset() {
@@ -20,6 +21,7 @@ function reset() {
   users = new Map();
   refreshCalls = 0;
   down = false;
+  email = null;
 }
 reset();
 
@@ -62,17 +64,79 @@ async function refresh(token) {
   return [200, issue(token.split("-")[1])];
 }
 
+function sendLink(kind, address) {
+  counter += 1;
+  const link = `${kind}-${counter}`;
+  email.links.set(link, address);
+  email.last[kind] = link;
+}
+
+/** The token if it is a live one of this kind; it works once. */
+function redeem(kind, link) {
+  const address = link.startsWith(`${kind}-`) ? email?.links.get(link) : undefined;
+  email?.links.delete(link);
+  return address;
+}
+
+const CHECK = [202, { status: "check_your_email" }];
+const BAD_LINK = [400, { detail: "This link does not work.", code: "invalid_token" }];
+
+/** The calls behind the emailed links. */
+function emailAnswer(path, body) {
+  if (path === "/api/v1/auth/resend-verification") {
+    if (email?.unconfirmed.has(body.email)) sendLink("verify", body.email);
+    return CHECK;
+  }
+  if (path === "/api/v1/auth/forgot-password") {
+    if (!email) return [503, { code: "email_unavailable" }];
+    if (users.has(body.email)) sendLink("reset", body.email);
+    return CHECK;
+  }
+  if (path === "/api/v1/auth/verify") {
+    const address = redeem("verify", body.token);
+    if (!address) return BAD_LINK;
+    email.unconfirmed.delete(address);
+    return [204];
+  }
+  if (path === "/api/v1/auth/reset-password") {
+    const address = redeem("reset", body.token);
+    if (!address) return BAD_LINK;
+    users.set(address, body.new_password);
+    email.unconfirmed.delete(address);
+    endEverySessionOf(address);
+    return [204];
+  }
+  return null;
+}
+
 async function answer(method, path, body, authorization) {
   if (path === "/__reset") return reset(), [204];
+  if (path === "/__email") {
+    return (email = { unconfirmed: new Set(), links: new Map(), last: {} }), [204];
+  }
+  if (path === "/__links") return [200, email?.last ?? {}]; // what the emails would hold
   if (path === "/__down") return (down = body.down), [204];
   if (path === "/__state") {
     return [200, { refreshCalls, ended: [...sessions.values()].map((s) => s.ended) }];
   }
   if (down) return [503, {}];
+  const fromEmail = emailAnswer(path, body);
+  if (fromEmail) return fromEmail;
+  if (path === "/api/v1/auth/register" && email) {
+    if (!users.has(body.email)) {
+      users.set(body.email, body.password);
+      email.unconfirmed.add(body.email);
+      sendLink("verify", body.email);
+    }
+    return CHECK;
+  }
   if (path === "/api/v1/auth/register") {
     return users.set(body.email, body.password), [201, { email: body.email }];
   }
   if (path === "/api/v1/auth/login") {
+    if (email?.unconfirmed.has(body.email) && users.get(body.email) === body.password) {
+      return [403, { code: "email_not_verified" }];
+    }
     return users.has(body.email) && users.get(body.email) === body.password
       ? [200, newSession(body.email)]
       : [401, {}];

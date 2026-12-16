@@ -6,6 +6,7 @@ import { type FormEvent, useState } from "react";
 
 import { errorCode, messageFor, UNAVAILABLE } from "@/lib/messages";
 
+import { ResendLink } from "./resend-link";
 import { AuthShell } from "./ui/auth-shell";
 import { button, field, textLink } from "./ui/styles";
 
@@ -34,6 +35,8 @@ export function AuthForm({ mode, notice, canRegister = true }: AuthFormProps) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sentTo, setSentTo] = useState(""); // set once sign-up waits for the address to be confirmed
+  const [unconfirmed, setUnconfirmed] = useState(""); // sign-in refused: this address is not yet
   const texts = TEXTS[mode];
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -41,21 +44,45 @@ export function AuthForm({ mode, notice, canRegister = true }: AuthFormProps) {
     const form = new FormData(event.currentTarget);
     setBusy(true);
     setError("");
+    setUnconfirmed("");
+    const email = String(form.get("email"));
     try {
       const response = await fetch(`/api/auth/${mode}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
+        body: JSON.stringify({ email, password: form.get("password") }),
       });
+      if (response.status === 202) {
+        setSentTo(email);
+        return;
+      }
       if (response.ok) {
         router.replace("/");
         return; // stay "busy" until the next page shows
       }
-      setError(messageFor(await errorCode(response)));
+      const code = await errorCode(response);
+      if (code === "email_not_verified") setUnconfirmed(email);
+      setError(messageFor(code));
     } catch {
       setError(UNAVAILABLE);
     }
     setBusy(false);
+  }
+
+  if (sentTo) {
+    return (
+      <AuthShell title="Check your email" intro={`We sent a message to ${sentTo}.`}>
+        <p className="mt-4 text-sm">
+          Follow the link in it to continue. If it does not arrive, look in your spam folder.
+        </p>
+        <ResendLink email={sentTo} />
+        <p className="mt-6 text-center text-sm">
+          <Link className={textLink} href="/login">
+            Back to sign in
+          </Link>
+        </p>
+      </AuthShell>
+    );
   }
 
   return (
@@ -97,6 +124,14 @@ export function AuthForm({ mode, notice, canRegister = true }: AuthFormProps) {
           {texts.submit}
         </button>
       </form>
+      {unconfirmed && <ResendLink key={unconfirmed} email={unconfirmed} />}
+      {mode === "login" && (
+        <p className="mt-4 text-center text-sm">
+          <Link className={textLink} href="/forgot-password">
+            Forgot password?
+          </Link>
+        </p>
+      )}
       {(mode === "register" || canRegister) && (
         <p className="mt-6 text-center text-sm">
           <Link className={textLink} href={texts.other.href}>

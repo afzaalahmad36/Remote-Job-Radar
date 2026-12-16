@@ -193,8 +193,13 @@ job-radar/
   one UUID argument each; transient failures retry 3 times) end their transaction before the SMTP
   conversation; the daily purge `purge_expired_email_tokens` (beat, 03:27 UTC) deletes tokens
   expired over a day. A queue that is down is logged without an address and the request still
-  answers 202 (resend and forgot are the retry). **Do not switch email on in any environment until
-  the web pages exist (7c): the web register route expects the old 201.**
+  answers 202 (resend and forgot are the retry). The web app
+  has the pages: `/forgot-password`, `/reset-password#token=`, `/verify#token=`, "check your email"
+  after sign-up and "send it again" on a refused sign-in. They need no web setting. The token is
+  read from the fragment, removed from the address at once and sent only in a POST body; `/verify`
+  waits for a click, so a mail scanner that opens the link uses up nothing. The four calls have
+  their own web routes (`lib/server/email-flow.ts`), not the forwarding allow-list. **Deploy the
+  web app before setting `EMAIL_PROVIDER`: an older one expects sign-up to answer 201.**
 - **Supply chain** (`.github/`, `docs/SECURITY.md`): `security.yml` runs `pip-audit` (pinned,
   `--require-hashes --strict`, on `uv export --locked --no-dev`) and `npm audit --audit-level=high`
   on a pull request that changes a lockfile and every Monday; it is **not a required check** (a

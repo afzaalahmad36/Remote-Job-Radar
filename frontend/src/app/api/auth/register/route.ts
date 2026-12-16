@@ -5,13 +5,16 @@ import { readCredentials } from "@/lib/server/body";
 import { appOrigin, registrationOpen, usesSecureCookies } from "@/lib/server/config";
 import { sessionCookies } from "@/lib/server/cookies";
 import { hasAllowedOrigin } from "@/lib/server/origin";
-import { apiFailure, done, failure } from "@/lib/server/respond";
+import { apiFailure, checkYourEmail, done, failure } from "@/lib/server/respond";
 import { logIn, postCredentials } from "@/lib/server/sign-in";
 import { visitorOf } from "@/lib/server/visitor";
 
 export const dynamic = "force-dynamic";
 
-/** Create the account, then sign in with it. */
+/**
+ * Create the account, then sign in with it. A server with email set up answers 202 instead: the
+ * address has to be confirmed first, so there is nothing to sign in to yet.
+ */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!hasAllowedOrigin(request, appOrigin())) return failure(403, "forbidden_origin");
   // Before anything is read or sent: the answer is the same whatever the visitor typed.
@@ -20,7 +23,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!body.ok) return failure(body.status, body.code);
   const visitor = visitorOf(request.headers);
   try {
-    await postCredentials("/api/v1/auth/register", body.credentials, visitor);
+    const answer = await postCredentials("/api/v1/auth/register", body.credentials, visitor);
+    if (answer.status === 202) return checkYourEmail();
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     if (error.status === 403) return failure(403, "registration_closed"); // the API says closed

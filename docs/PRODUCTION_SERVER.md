@@ -325,10 +325,10 @@ and a forgotten password can be reset by link. With it off (`EMAIL_PROVIDER=none
 nothing changes: sign-up makes a ready account at once, and "forgot password" answers 503
 `email_unavailable`.
 
-> **Do not turn email on until the web pages for it are deployed** (the next change, "7c"). With
-> email on, `POST /auth/register` answers **202** with no account in the body, and the web app's
-> current sign-up page expects the old 201. Until 7c is merged, set the provider up only to check it
-> with `scripts/send_test_email.py`, then leave `EMAIL_PROVIDER=none`.
+> **Deploy the current web app before you turn email on.** With email on, `POST /auth/register`
+> answers **202** with no account in the body; a web app without the `/verify` and
+> `/reset-password` pages expects the old 201, and the links in the emails lead nowhere. So: build
+> and start this version, then set the provider and restart.
 
 1. **Choose a provider.** Any service that gives you an SMTP host, a login and a way to send from
    your own domain: a transactional-email service, or your domain host's mail. Free plans exist but

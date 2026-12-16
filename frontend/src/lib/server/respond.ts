@@ -16,6 +16,11 @@ export function done(cookies: readonly SessionCookie[] = []): NextResponse {
   return withCookies(new NextResponse(null, { status: 204 }), cookies);
 }
 
+/** "We may have emailed you": one fixed answer, so it says nothing about who has an account. */
+export function checkYourEmail(): NextResponse {
+  return withCookies(NextResponse.json({ status: "check_your_email" }, { status: 202 }), []);
+}
+
 /** A JSON text from the API, passed on as it is. */
 export function jsonText(
   status: number,
