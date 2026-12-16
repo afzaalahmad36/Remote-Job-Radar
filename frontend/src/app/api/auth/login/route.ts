@@ -20,6 +20,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return done(sessionCookies(await logIn(body.credentials, visitor), usesSecureCookies()));
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
+    if (error.code === "email_not_verified") return failure(403, "email_not_verified");
     // Here a 401 means a wrong email or password, not a lost session.
     return error.status === 401 ? failure(401, "invalid_credentials") : apiFailure(error);
   }

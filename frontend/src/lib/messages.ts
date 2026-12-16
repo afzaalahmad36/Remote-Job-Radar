@@ -8,6 +8,11 @@ const MESSAGES: Record<string, string> = {
   registration_closed: "Sign-up is closed on this site. If you were given an account, sign in.",
   forbidden_origin: "Open the site at its configured address and try again.",
   registered_not_signed_in: "Your account was created. Please sign in.",
+  email_not_verified: "Confirm your email first. We sent you a link.",
+  invalid_token: "This link does not work. It may have expired or been used already.",
+  email_unavailable: "Email is not set up on this server, so no link can be sent.",
+  email_rate_limited: "Too many requests for an email. Wait up to an hour and try again.",
+  password_reset: "Your password was changed. Sign in with the new one.",
   session_ended: "Your session ended. Please sign in again.",
   // Only when the API's own sentence did not come with it (see `messageFor`).
   quota_exceeded: "You have reached a limit on your account. Delete one to add another.",

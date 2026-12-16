@@ -185,6 +185,14 @@ httpOnly cookies, so page scripts cannot read them, and call the API for the bro
   shows a plain message, the sign-in page has no sign-up link, and the register route refuses
   without calling the API. Unset or blank is open. The API refuses too, so a mismatch only costs
   a visible form that answers "closed".
+- **Email links** (only when the API has email set up; no web setting): `/forgot-password`,
+  `/reset-password#token=...` and `/verify#token=...`. Sign-up then shows "check your email", and a
+  sign-in with an unconfirmed address offers to send the link again. The token is read from the
+  fragment (which no server sees), removed from the address bar at once, kept in memory and sent
+  only in a POST body. `/verify` waits for a click, because mail scanners open links. The four
+  calls have their own routes (`lib/server/email-flow.ts`), not the forwarding allow-list, and
+  every answer is the same for every address. `e2e/email-links.spec.ts` follows both journeys
+  against the stand-in API; no real email or provider has been tried.
 - **Security policy:** `src/proxy.ts` allows only scripts carrying a per-request nonce, so every
   page is rendered per request. With an https `APP_ORIGIN` it also sends
   `Strict-Transport-Security` (this host only). Its length is `HSTS_MAX_AGE_SECONDS`: unset is 300
