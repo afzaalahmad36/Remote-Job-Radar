@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import (
     ApplicationStatus,
     CvFormat,
+    EmailTokenPurpose,
     ExtractionMethod,
     ExtractionStatus,
     Job,
@@ -128,6 +129,7 @@ async def test_postgres_enum_labels_match_python_enums(db_session: AsyncSession)
         "seniority": [m.value for m in Seniority],
         "cv_format": [m.value for m in CvFormat],
         "application_status": [m.value for m in ApplicationStatus],
+        "email_token_purpose": [m.value for m in EmailTokenPurpose],
     }
 
 

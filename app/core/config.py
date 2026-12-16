@@ -111,6 +111,12 @@ class Settings(BaseSettings):
     # a burst of resets would harm the sender's reputation. Over it, emails are dropped and one
     # warning is logged (the request that asked still succeeds).
     email_daily_cap: int = Field(default=200, ge=1)
+    # Emails about ONE address: confirmation, reset and "someone tried to sign up". Without this a
+    # stranger could fill a victim's inbox. Over it the answer is 429, the same for any address.
+    # Whoever knows an address can use it up and delay that person's own reset for the window
+    # (the same accepted cost as the failed-sign-in limit).
+    email_request_limit_attempts: int = Field(default=3, gt=0)
+    email_request_limit_window_seconds: int = Field(default=3600, gt=0)
 
     # --- LLM extraction (all optional: with the defaults nothing ever calls a provider) ---------
     # "none" = rules only. "fake" is for local development and is refused in production.
@@ -350,6 +356,12 @@ class Settings(BaseSettings):
     def schema_database_url(self) -> str:
         """Where `alembic` connects: the migration role if one is set, else DATABASE_URL."""
         return self.migration_database_url or self.database_url
+
+    @property
+    def email_enabled(self) -> bool:
+        """Can this server send account emails? When it can, sign-up needs a confirmed address and
+        sign-in refuses an unconfirmed one. When it cannot, accounts are made already confirmed."""
+        return self.email_provider != "none"
 
     @property
     def registration_open(self) -> bool:

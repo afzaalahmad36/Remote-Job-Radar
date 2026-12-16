@@ -45,15 +45,29 @@ async def change_password(
         raise WrongPasswordError
     if new_password == current_password:  # checked after the password, so it cannot be probed
         raise PasswordUnchangedError("Choose a password that is different from the current one.")
-    locked.hashed_password = await hash_password(new_password)
-    locked.password_changed_at = now
-    await session.execute(
-        update(RefreshToken)
-        .where(RefreshToken.user_id == locked.id, RefreshToken.revoked_at.is_(None))
-        .values(revoked_at=now)
-    )
+    await set_password(session, locked, new_password, now)
     await session.commit()
     logger.info("Password changed: user=%s", locked.id)
+
+
+async def set_password(
+    session: AsyncSession, user: User, new_password: str, now: datetime | None = None
+) -> None:
+    """Store a new password and end every session of the user. Does not commit.
+
+    The one place that does this, used by a change (which checked the current password) and by a
+    reset (which checked an emailed link), so the two can never differ in what they end: every
+    refresh token (all families, so every device) is revoked, and `password_changed_at` makes
+    access tokens issued before this moment fail as well.
+    """
+    now = now or datetime.now(UTC)
+    user.hashed_password = await hash_password(new_password)
+    user.password_changed_at = now
+    await session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
 
 
 async def delete_account(session: AsyncSession, user: User, password: str) -> None:

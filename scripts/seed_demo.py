@@ -150,7 +150,12 @@ async def _get_or_create_user(
         user_id = await session.scalar(select(User.id).where(User.email == DEMO_EMAIL))
         if user_id is not None:
             return user_id, False
-        user = User(email=DEMO_EMAIL, hashed_password=await hash_password(password))
+        # Confirmed from the start: the demo has no mailbox, and it must sign in with email on too.
+        user = User(
+            email=DEMO_EMAIL,
+            hashed_password=await hash_password(password),
+            email_verified_at=datetime.now(UTC),
+        )
         session.add(user)
         await session.flush()
         return user.id, True

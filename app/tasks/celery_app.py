@@ -21,6 +21,7 @@ DEFAULT_QUEUE = "celery"
 EMBED_QUEUE = "embed"
 
 PURGE_AT_UTC = {"hour": 3, "minute": 17}  # daily, at a quiet time
+EMAIL_TOKEN_PURGE_AT_UTC = {"hour": 3, "minute": 27}
 # How often the extraction sweep runs. A constant, not a setting: it is a safety net (it picks up
 # jobs whose task was lost and gives up on old ones), not something to tune per deployment.
 SWEEP_INTERVAL_SECONDS = 300
@@ -121,6 +122,11 @@ def build_config(settings: Settings) -> dict[str, Any]:
                 "schedule": crontab(**PURGE_AT_UTC),
                 "options": {"expires": 12 * 3600},
             },
+            "purge-expired-email-tokens": {
+                "task": "purge_expired_email_tokens",
+                "schedule": crontab(**EMAIL_TOKEN_PURGE_AT_UTC),
+                "options": {"expires": 12 * 3600},
+            },
         },
     }
 
@@ -149,7 +155,13 @@ class _LazyConfig(Mapping[str, Any]):
 # `include` makes workers import the task module on start-up, which registers the tasks.
 celery_app = Celery(
     "job_radar",
-    include=["app.tasks.jobs", "app.tasks.embedding", "app.tasks.matching", "app.tasks.heartbeat"],
+    include=[
+        "app.tasks.jobs",
+        "app.tasks.embedding",
+        "app.tasks.matching",
+        "app.tasks.heartbeat",
+        "app.tasks.account_mail",
+    ],
 )
 celery_app.config_from_object(_LazyConfig())
 

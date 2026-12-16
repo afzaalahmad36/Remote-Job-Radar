@@ -79,6 +79,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.cv_rate_limiter = RateLimiter(
         settings.cv_rate_limit_attempts, settings.cv_rate_limit_window_seconds
     )
+    # Account emails to one address (confirmation, reset, "someone tried to sign up"): counted per
+    # address, not per visitor.
+    app.state.email_request_limiter = RateLimiter(
+        settings.email_request_limit_attempts, settings.email_request_limit_window_seconds
+    )
     app.include_router(health.router, prefix=API_V1_PREFIX)
     app.include_router(auth.router, prefix=API_V1_PREFIX)
     app.include_router(users.router, prefix=API_V1_PREFIX)

@@ -392,6 +392,19 @@
         "title": "ApplicationUpdate",
         "type": "object"
       },
+      "CheckYourEmail": {
+        "description": "The one answer of sign-up (with email on), resend and forgot: the same for an address that\nhas an account and one that has not, so it cannot be used to find out which exist.",
+        "properties": {
+          "status": {
+            "const": "check_your_email",
+            "default": "check_your_email",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "CheckYourEmail",
+        "type": "object"
+      },
       "CvFormat": {
         "description": "What the user uploaded. Only the extracted text is kept, never the file itself.",
         "enum": [
@@ -564,6 +577,22 @@
           "mailto"
         ],
         "title": "DraftOut",
+        "type": "object"
+      },
+      "EmailRequest": {
+        "additionalProperties": false,
+        "description": "Resend a confirmation link, or ask for a password reset: just the address.",
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "EmailRequest",
         "type": "object"
       },
       "ExtractAcceptedOut": {
@@ -1268,6 +1297,28 @@
         "title": "PasswordChange",
         "type": "object"
       },
+      "PasswordReset": {
+        "additionalProperties": false,
+        "properties": {
+          "new_password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "New Password",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 200,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "new_password"
+        ],
+        "title": "PasswordReset",
+        "type": "object"
+      },
       "PreferencesRead": {
         "description": "The caller's saved preferences, or the empty defaults before anything was saved.",
         "properties": {
@@ -1894,6 +1945,22 @@
         "title": "TokenOut",
         "type": "object"
       },
+      "TokenRedeem": {
+        "additionalProperties": false,
+        "description": "The token from the link in an email (`verify`, `reset-password`).",
+        "properties": {
+          "token": {
+            "maxLength": 200,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "TokenRedeem",
+        "type": "object"
+      },
       "UserCreate": {
         "properties": {
           "email": {
@@ -2331,6 +2398,48 @@
         ]
       }
     },
+    "/api/v1/auth/forgot-password": {
+      "post": {
+        "description": "Send a password reset link. Always 202 when email is set up, whatever the address; 503\n`email_unavailable` when it is not (which says nothing about any account).",
+        "operationId": "forgot_password_api_v1_auth_forgot_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckYourEmail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forgot Password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login_api_v1_auth_login_post",
@@ -2449,6 +2558,7 @@
     },
     "/api/v1/auth/register": {
       "post": {
+        "description": "Without email set up: create the account (confirmed) and answer 201 with it. With email\nset up: answer 202 `check_your_email` and nothing else, the same for a new address and one\nthat has an account, and let the mailbox hold the real news.",
         "operationId": "register_api_v1_auth_register_post",
         "requestBody": {
           "content": {
@@ -2465,7 +2575,67 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserRead"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/UserRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CheckYourEmail"
+                    }
+                  ],
+                  "title": "Response Register Api V1 Auth Register Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckYourEmail"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/resend-verification": {
+      "post": {
+        "description": "Send the confirmation link again. Always 202: whether the address has an unconfirmed\naccount is not told. With email off there is nothing to resend and nothing is sent.",
+        "operationId": "resend_verification_api_v1_auth_resend_verification_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckYourEmail"
                 }
               }
             },
@@ -2482,7 +2652,77 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Register",
+        "summary": "Resend Verification",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/reset-password": {
+      "post": {
+        "description": "Choose a new password with the token from a reset email. Every session of the account ends.\n204, or 400 `invalid_token`.",
+        "operationId": "reset_password_api_v1_auth_reset_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordReset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reset Password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/verify": {
+      "post": {
+        "description": "Confirm an address with the token from the link in its email: 204, or 400 `invalid_token`\n(the same for every reason a token can be wrong).",
+        "operationId": "verify_email_api_v1_auth_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRedeem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Email",
         "tags": [
           "auth"
         ]

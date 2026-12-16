@@ -2,6 +2,7 @@
 
 from app.models.application import Application, ApplicationEvent, ApplicationStatus
 from app.models.cv import Cv, CvFormat
+from app.models.email_token import EmailToken, EmailTokenPurpose
 from app.models.job import (
     ExtractionMethod,
     ExtractionStatus,
@@ -25,6 +26,8 @@ __all__ = [
     "ApplicationStatus",
     "Cv",
     "CvFormat",
+    "EmailToken",
+    "EmailTokenPurpose",
     "ExtractionMethod",
     "ExtractionStatus",
     "Job",

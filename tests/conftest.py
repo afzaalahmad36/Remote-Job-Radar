@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.api_deps import (
+    get_account_mail_queue,
     get_attempt_store,
     get_cv_embedding_queue,
     get_extraction_queue,
@@ -149,6 +150,7 @@ def app(
     app.dependency_overrides[get_extraction_queue] = lambda: task_queue
     app.dependency_overrides[get_cv_embedding_queue] = lambda: task_queue
     app.dependency_overrides[get_match_queue] = lambda: task_queue
+    app.dependency_overrides[get_account_mail_queue] = lambda: task_queue
     return app
 
 

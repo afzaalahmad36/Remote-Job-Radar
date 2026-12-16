@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.exceptions import AuthenticationError, ConflictError
+from app.core.exceptions import AuthenticationError, ConflictError, EmailNotVerifiedError
 from app.core.security import (
     create_access_token,
     generate_refresh_token,
@@ -33,9 +33,21 @@ def _normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
-async def register_user(session: AsyncSession, email: str, password: str) -> User:
-    """Create a user. Raises ConflictError if the email is already registered."""
-    user = User(email=_normalize_email(email), hashed_password=await hash_password(password))
+async def register_user(
+    session: AsyncSession, email: str, password: str, now: datetime | None = None
+) -> User:
+    """Create a user whose address counts as confirmed. Raises ConflictError if the email is
+    already registered.
+
+    For sign-up while email is switched off, and for accounts made by hand (`create_user`): nobody
+    can be sent a link, so there is nothing to wait for. With email on, `POST /auth/register` uses
+    `account_recovery_service.sign_up` instead, which creates the account unconfirmed.
+    """
+    user = User(
+        email=_normalize_email(email),
+        hashed_password=await hash_password(password),
+        email_verified_at=now or datetime.now(UTC),
+    )
     try:
         # A savepoint, so a duplicate email only undoes this insert, not the caller's whole
         # transaction. The unique constraint (not a prior SELECT) is what decides, which also
@@ -63,6 +75,11 @@ async def login(
         raise AuthenticationError(INVALID_CREDENTIALS)
     if not await verify_password(password, user.hashed_password):
         raise AuthenticationError(INVALID_CREDENTIALS)  # same message as above, on purpose
+
+    if settings.email_enabled and user.email_verified_at is None:
+        # After the password check, so only the owner of the password learns this. It is not an
+        # AuthenticationError: the failed-sign-in limiter must not count it.
+        raise EmailNotVerifiedError
 
     refresh_token = await _issue_refresh_token(session, settings, user.id, uuid.uuid4(), now)
     await session.commit()
