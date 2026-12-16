@@ -76,6 +76,41 @@ class RegistrationClosedError(DomainError):
     code = "registration_closed"
 
 
+class InvalidTokenError(DomainError):
+    """A link from an account email is wrong, used, or expired. ONE answer for every reason, so
+    the response says nothing about which."""
+
+    status_code = 400
+    code = "invalid_token"
+
+    def __init__(self) -> None:
+        super().__init__("This link is not valid or has expired. Ask for a new one.")
+
+
+class EmailNotVerifiedError(DomainError):
+    """The password was right, but the address was never confirmed. Only raised after the password
+    check, so it cannot be used to find out which addresses have an account. A **403**, not a 401
+    (the web proxy treats any 401 as an ended session), and not an AuthenticationError, so the
+    failed-sign-in limiter does not count it."""
+
+    status_code = 403
+    code = "email_not_verified"
+
+    def __init__(self) -> None:
+        super().__init__("Confirm your email address first. We sent you a link.")
+
+
+class EmailUnavailableError(DomainError):
+    """Email is not set up on this server (EMAIL_PROVIDER=none), so a reset link cannot be sent.
+    Says nothing about any account."""
+
+    status_code = 503
+    code = "email_unavailable"
+
+    def __init__(self) -> None:
+        super().__init__("Email is not set up on this server, so a reset link cannot be sent.")
+
+
 class NotFoundError(DomainError):
     """Also used for rows that exist but belong to someone else: 404, never 403, so the API
     does not reveal which ids exist."""

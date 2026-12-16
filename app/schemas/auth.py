@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field
 
@@ -43,6 +43,37 @@ class AccountDelete(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     password: Annotated[str, Field(max_length=128)]
+
+
+class EmailRequest(BaseModel):
+    """Resend a confirmation link, or ask for a password reset: just the address."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: NormalizedEmail
+
+
+class TokenRedeem(BaseModel):
+    """The token from the link in an email (`verify`, `reset-password`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # A real token is 65 characters; the bound only keeps a huge body away from the parser.
+    token: Annotated[str, Field(max_length=200)]
+
+
+class PasswordReset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: Annotated[str, Field(max_length=200)]
+    new_password: Password
+
+
+class CheckYourEmail(BaseModel):
+    """The one answer of sign-up (with email on), resend and forgot: the same for an address that
+    has an account and one that has not, so it cannot be used to find out which exist."""
+
+    status: Literal["check_your_email"] = "check_your_email"
 
 
 class RefreshCreate(BaseModel):

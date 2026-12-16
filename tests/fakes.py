@@ -85,6 +85,10 @@ class FakeTaskQueue:
         # The scoring side: one entry per request to score a user's matches (user ids only).
         self.match_enqueued: list[uuid.UUID] = []
         self.fail_match_enqueue_with: Exception | None = None
+        # The account email side: token row ids and user ids only (never an address or a link).
+        self.token_emails: list[uuid.UUID] = []
+        self.already_registered_emails: list[uuid.UUID] = []
+        self.fail_account_mail_with: Exception | None = None
 
     async def is_syncing(self, source_id: uuid.UUID) -> bool:
         self.is_syncing_calls.append(source_id)
@@ -116,6 +120,16 @@ class FakeTaskQueue:
         if self.fail_cv_embedding_enqueue_with:
             raise self.fail_cv_embedding_enqueue_with
         self.cv_embedding_enqueued.append(user_id)
+
+    async def enqueue_token_email(self, token_id: uuid.UUID) -> None:
+        if self.fail_account_mail_with:
+            raise self.fail_account_mail_with
+        self.token_emails.append(token_id)
+
+    async def enqueue_already_registered_email(self, user_id: uuid.UUID) -> None:
+        if self.fail_account_mail_with:
+            raise self.fail_account_mail_with
+        self.already_registered_emails.append(user_id)
 
 
 class FakeSourceLocks:

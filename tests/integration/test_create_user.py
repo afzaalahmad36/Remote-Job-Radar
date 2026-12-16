@@ -42,6 +42,7 @@ async def test_a_created_account_can_sign_in_with_the_returned_password(
     assert password not in user.hashed_password
     assert len(password) >= 16
     assert await verify_password(password, user.hashed_password)
+    assert user.email_verified_at is not None  # made by hand: there is no link to wait for
 
 
 async def test_every_account_gets_its_own_random_password(

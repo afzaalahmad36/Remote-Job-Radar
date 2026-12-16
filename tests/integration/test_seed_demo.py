@@ -57,6 +57,7 @@ async def test_seeding_creates_the_user_one_inactive_source_and_twenty_extracted
         user = await session.scalar(select(User).where(User.email == seed_demo.DEMO_EMAIL))
         assert user is not None
         assert await verify_password("a-test-pass-1", user.hashed_password)
+        assert user.email_verified_at is not None  # the demo has no mailbox
         sources = (await session.scalars(select(Source).where(Source.user_id == user.id))).all()
         assert len(sources) == 1 and sources[0].is_active is False
         assert sources[0].config == {"url": seed_demo.SOURCE_URL}

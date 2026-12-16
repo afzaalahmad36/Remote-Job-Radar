@@ -1,6 +1,6 @@
 import hashlib
 import hmac
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from typing import Annotated
 
@@ -19,6 +19,7 @@ from app.db.session import get_session
 from app.models import User
 from app.schemas.pagination import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, MAX_PAGE_OFFSET, PageParams
 from app.services import auth_service
+from app.services.account_recovery_service import AccountMailQueue
 from app.services.embedding_service import CvEmbeddingQueue
 from app.services.extraction_retry import ExtractionQueue
 from app.services.match_status_service import MatchScoringQueue
@@ -192,6 +193,12 @@ async def rate_limit_auth(request: Request, settings: SettingsDep, store: Attemp
     await enforce(request.app.state.auth_rate_limiter, store, f"{request.url.path}:{address}")
 
 
+def _email_digest(secret: str, email: str) -> str:
+    """What a rate-limit key holds instead of an address: an HMAC made with the app's secret, so
+    the store never holds an address that could be read or guessed back."""
+    return hmac.new(secret.encode(), email.encode(), hashlib.sha256).hexdigest()
+
+
 SignInLimit = Callable[[str], AbstractAsyncContextManager[None]]
 
 
@@ -205,10 +212,10 @@ def get_sign_in_limit(
     address that could be read or guessed back. Unknown emails are counted like real ones, so the
     limit does not tell which accounts exist.
     """
-    secret = settings.secret_key.get_secret_value().encode()
+    secret = settings.secret_key.get_secret_value()
 
     def limit(email: str) -> AbstractAsyncContextManager[None]:
-        digest = hmac.new(secret, email.encode(), hashlib.sha256).hexdigest()
+        digest = _email_digest(secret, email)
         return counting_failures(
             request.app.state.login_failure_limiter, store, f"login-account:{digest}"
         )
@@ -217,3 +224,33 @@ def get_sign_in_limit(
 
 
 SignInLimitDep = Annotated[SignInLimit, Depends(get_sign_in_limit)]
+
+
+EmailRequestLimit = Callable[[str], Awaitable[None]]
+
+
+def get_email_request_limit(
+    request: Request, settings: SettingsDep, store: AttemptStoreDep
+) -> EmailRequestLimit:
+    """Limit how many account emails ONE address can be sent in a window, whoever asks and from
+    wherever (`rate_limit_auth` limits each asking address). The endpoints that send mail call
+    `await limit(email)` before they look the address up, so an address with an account and one
+    without are refused alike: 429 `rate_limited`. Every request counts, sent or not."""
+    secret = settings.secret_key.get_secret_value()
+
+    async def limit(email: str) -> None:
+        digest = _email_digest(secret, email)
+        await enforce(request.app.state.email_request_limiter, store, f"mail-to:{digest}")
+
+    return limit
+
+
+EmailRequestLimitDep = Annotated[EmailRequestLimit, Depends(get_email_request_limit)]
+
+
+def get_account_mail_queue(settings: SettingsDep) -> AccountMailQueue:
+    """The queue that sends account emails; tests override this so no broker is needed."""
+    return CeleryTaskQueue(redis_locks_for(settings.redis_url))
+
+
+AccountMailQueueDep = Annotated[AccountMailQueue, Depends(get_account_mail_queue)]

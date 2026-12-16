@@ -5,6 +5,7 @@ from kombu.exceptions import KombuError
 from redis.exceptions import RedisError
 
 from app.core.exceptions import QueueUnavailableError
+from app.tasks.account_mail import send_already_registered_email, send_token_email
 from app.tasks.celery_app import QUEUE_CALL_TIMEOUT_SECONDS
 from app.tasks.embedding import enqueue_embed_cv
 from app.tasks.jobs import extract_job, ingest_source
@@ -86,3 +87,23 @@ class CeleryTaskQueue:
             )
         except (KombuError, RedisError, TimeoutError) as error:
             raise QueueUnavailableError("The extraction queue is unavailable") from error
+
+    async def enqueue_token_email(self, token_id: uuid.UUID) -> None:
+        """Ask for the confirmation or reset email of one token row. The id is all that is sent."""
+        try:
+            await asyncio.wait_for(
+                asyncio.to_thread(send_token_email.apply_async, args=[str(token_id)]),
+                self._call_timeout,
+            )
+        except (KombuError, RedisError, TimeoutError) as error:
+            raise QueueUnavailableError("The email queue is unavailable") from error
+
+    async def enqueue_already_registered_email(self, user_id: uuid.UUID) -> None:
+        """Ask for the "someone tried to sign up with your address" email. The id is all."""
+        try:
+            await asyncio.wait_for(
+                asyncio.to_thread(send_already_registered_email.apply_async, args=[str(user_id)]),
+                self._call_timeout,
+            )
+        except (KombuError, RedisError, TimeoutError) as error:
+            raise QueueUnavailableError("The email queue is unavailable") from error

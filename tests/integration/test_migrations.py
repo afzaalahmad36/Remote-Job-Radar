@@ -306,3 +306,72 @@ def test_the_downgrade_refuses_to_throw_away_an_application_that_lost_its_job(
         assert query(test_database_url, "SELECT count(*) FROM applications") == ["1"]
     finally:
         clear_data(test_database_url)
+
+
+# --- the email-confirmation migration -----------------------------------------------------------
+
+BEFORE_EMAIL_TOKENS = "d5a8c2f1b9e3"  # the revision just before email_tokens and email_verified_at
+
+
+def test_existing_users_are_confirmed_by_the_migration_so_nobody_is_locked_out(
+    config: Config, test_database_url: str
+) -> None:
+    command.downgrade(config, BEFORE_EMAIL_TOKENS)
+    try:
+        execute(
+            test_database_url,
+            "INSERT INTO users (id, email, hashed_password, created_at) VALUES "
+            "(gen_random_uuid(), 'old@example.com', 'x', '2026-01-02 03:04:05+00')",
+        )
+
+        command.upgrade(config, "head")
+
+        rows = query(
+            test_database_url,
+            "SELECT (email_verified_at = created_at)::text FROM users",
+        )
+        assert rows == ["true"]
+        tables = query(
+            test_database_url, "SELECT tablename FROM pg_tables WHERE tablename = 'email_tokens'"
+        )
+        assert tables == ["email_tokens"]
+    finally:
+        clear_data(test_database_url)
+
+
+def test_a_user_made_after_the_migration_starts_unconfirmed(
+    config: Config, test_database_url: str
+) -> None:
+    try:
+        execute(
+            test_database_url,
+            "INSERT INTO users (id, email, hashed_password) "
+            "VALUES (gen_random_uuid(), 'new@example.com', 'x')",
+        )
+
+        assert query(test_database_url, "SELECT email_verified_at IS NULL FROM users") == ["True"]
+    finally:
+        clear_data(test_database_url)
+
+
+def test_the_downgrade_removes_the_table_the_enum_and_the_column(
+    config: Config, test_database_url: str
+) -> None:
+    command.downgrade(config, BEFORE_EMAIL_TOKENS)
+
+    assert (
+        query(test_database_url, "SELECT tablename FROM pg_tables WHERE tablename = 'email_tokens'")
+        == []
+    )
+    assert (
+        query(
+            test_database_url, "SELECT typname FROM pg_type WHERE typname = 'email_token_purpose'"
+        )
+        == []
+    )
+    columns = query(
+        test_database_url,
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_name = 'users' AND column_name = 'email_verified_at'",
+    )
+    assert columns == []

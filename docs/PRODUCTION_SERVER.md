@@ -320,9 +320,15 @@ was and was not tried"). **Not tried:** the whole-server recovery above.
 
 ## Email
 
-The app can send email through any SMTP server. **Nothing sends email yet**: the settings and the
-sender are in place so that password reset and email confirmation (the next changes) can use them.
-Until then, setting it up only lets you check that it works.
+The app can send email through any SMTP server. With email on, sign-up needs a confirmed address
+and a forgotten password can be reset by link. With it off (`EMAIL_PROVIDER=none`, the default)
+nothing changes: sign-up makes a ready account at once, and "forgot password" answers 503
+`email_unavailable`.
+
+> **Do not turn email on until the web pages for it are deployed** (the next change, "7c"). With
+> email on, `POST /auth/register` answers **202** with no account in the body, and the web app's
+> current sign-up page expects the old 201. Until 7c is merged, set the provider up only to check it
+> with `scripts/send_test_email.py`, then leave `EMAIL_PROVIDER=none`.
 
 1. **Choose a provider.** Any service that gives you an SMTP host, a login and a way to send from
    your own domain: a transactional-email service, or your domain host's mail. Free plans exist but
@@ -351,6 +357,42 @@ Until then, setting it up only lets you check that it works.
    failure it says which kind (`transient`: the server was unreachable or busy; `rejected`: it
    refused the recipient; `config`: it refused our login, From address or TLS) and what to check.
    Look in the spam folder too: if it is there, the DNS records of step 2 are missing.
+
+**What happens with email on** (all under the usual per-visitor limit on `/auth/*`):
+
+| Request | Answer | What is sent |
+|---|---|---|
+| `POST /auth/register` | **202** `{"status": "check_your_email"}`, the same for a new address and a taken one | new: a confirmation link; taken: a notice with no link |
+| `POST /auth/verify` `{token}` | 204, or 400 `invalid_token` | nothing |
+| `POST /auth/resend-verification` `{email}` | always 202 | a new link, only for an unconfirmed account (the older link stops working) |
+| `POST /auth/forgot-password` `{email}` | always 202 | a reset link, for any account |
+| `POST /auth/reset-password` `{token, new_password}` | 204, or 400 `invalid_token` | nothing |
+| `POST /auth/login` | an unconfirmed account with the right password: 403 `email_not_verified` | nothing |
+
+- **Links** work once. A confirmation link lasts 24 hours and a reset link 1 hour (fixed in code:
+  they are what the email text says). Asking again stops the older link. A reset ends **every**
+  session of the account, confirms the address too (it proves the mailbox), and stops every other
+  open link.
+- **A token is not in the database.** A link holds the id of a row and a signature made with a key
+  derived from `SECRET_KEY`; the row has no token material, and the queue carries only the row's
+  id. **Changing `SECRET_KEY` makes every link already sent invalid** (and signs everyone out).
+- **Per address:** at most 3 emails an hour to one address (`EMAIL_REQUEST_LIMIT_ATTEMPTS` and
+  `_WINDOW_SECONDS`), counting sign-up, resend and forgot together; over it, 429 `rate_limited`,
+  the same for an address that has an account and one that has not. This stops a stranger from
+  filling someone's inbox. **Accepted cost:** whoever knows an address can use the three up and
+  delay that person's own reset for an hour.
+- **Same answer, not the same speed.** Status and body never tell whether an address has an
+  account. Timing is levelled for sign-up (the password is hashed on both paths); for resend and
+  forgot the known-address path does one more database write, a few milliseconds, so a very careful
+  measurer who also stays inside the two limits could still tell. Accepted, and not hidden.
+- **If the queue or the mail provider is down,** the request still answers 202 (a log line says the
+  email was not queued, never to whom); "resend" or "forgot" is the retry. A transient SMTP failure
+  is retried 3 times (30 s, 60 s, 120 s); a refusal or a wrong setting is not. Over the daily cap
+  the email is dropped.
+- **Accounts made before email was switched on** count as confirmed (the migration), and so are
+  accounts made by `scripts/create_user.py`, `scripts/seed_demo.py` and sign-up while email is off.
+  If `ENV=production` and `REGISTRATION_ENABLED=true` with no email, anyone can still sign up with
+  any address: that is the choice you made, as before.
 
 **Limits.** At most `EMAIL_DAILY_CAP` emails a UTC day (200 by default), all kinds together, counted
 in Redis. Over it, emails are dropped and one warning is logged. If Redis cannot be reached the cap
