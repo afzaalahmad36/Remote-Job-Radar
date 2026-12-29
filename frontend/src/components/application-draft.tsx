@@ -48,7 +48,8 @@ export function ApplicationDraft({ id, title, status, saved, applyEmail, onSaved
     if (result.kind === "signed_out") router.replace(result.signIn);
     else if (result.kind === "ok") {
       setText(draftText(result.data));
-      setMessage("Draft written. Replace [Your name], then save it.");
+      const unsigned = result.data.body.includes("[Your name]"); // no name in "My details"
+      setMessage(`Draft written. ${unsigned ? "Replace [Your name]" : "Check it"}, then save it.`);
     } else setMessage(messageFor(result.code));
   }
 

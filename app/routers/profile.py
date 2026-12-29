@@ -17,7 +17,8 @@ async def get_profile(user: CurrentUserDep, session: SessionDep) -> ProfileRead:
 
 @router.put("", dependencies=[Depends(rate_limit_write)])
 async def put_profile(body: ProfileWrite, user: CurrentUserDep, session: SessionDep) -> ProfileRead:
-    """Save your details. The body replaces what was stored: a field left out is cleared. A link
+    """Save your details. The body replaces what was stored: a field left out is cleared,
+    except `projects`, which then stay as they are (send an empty list to delete them). A link
     without `https://` gets it."""
     return ProfileRead.model_validate(await profile_service.save_profile(session, user.id, body))
 

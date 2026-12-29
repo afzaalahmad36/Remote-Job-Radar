@@ -80,8 +80,10 @@ export interface paths {
          * Draft Email
          * @description A template email for this application, for you to edit and send yourself.
          *
-         *     Built from the job's public fields and the skills your CV and the job both name. No model is
-         *     used and nothing is stored or sent: save what you keep with PATCH `email_draft`.
+         *     Built from the job's public fields, the skills your CV and the job both name, and the name,
+         *     links and projects saved in your profile (at most 2 projects, those that share skills with
+         *     the job). No model is used and nothing is stored or sent: save what you keep with PATCH
+         *     `email_draft`.
          */
         post: operations["draft_email_api_v1_applications__application_id__draft_post"];
         delete?: never;
@@ -519,7 +521,8 @@ export interface paths {
         get: operations["get_profile_api_v1_profile_get"];
         /**
          * Put Profile
-         * @description Save your details. The body replaces what was stored: a field left out is cleared. A link
+         * @description Save your details. The body replaces what was stored: a field left out is cleared,
+         *     except `projects`, which then stay as they are (send an empty list to delete them). A link
          *     without `https://` gets it.
          */
         put: operations["put_profile_api_v1_profile_put"];
@@ -1173,7 +1176,8 @@ export interface components {
         };
         /**
          * ProfileRead
-         * @description The caller's saved details; every field is null before the first save.
+         * @description The caller's saved details; before the first save every field is null and `projects` is
+         *     empty.
          */
         ProfileRead: {
             /** Email */
@@ -1194,6 +1198,8 @@ export interface components {
             phone?: string | null;
             /** Portfolio Url */
             portfolio_url?: string | null;
+            /** Projects */
+            projects?: components["schemas"]["ProjectRead"][];
             /** Salary Expectation */
             salary_expectation?: string | null;
             /** Updated At */
@@ -1204,7 +1210,8 @@ export interface components {
         /**
          * ProfileWrite
          * @description All the details as one document: saving replaces what was stored, and a field left out,
-         *     null or blank is cleared.
+         *     null or blank is cleared. The exception is `projects`: left out, the saved ones stay; an empty
+         *     list deletes them.
          */
         ProfileWrite: {
             /** Email */
@@ -1225,10 +1232,37 @@ export interface components {
             phone?: string | null;
             /** Portfolio Url */
             portfolio_url?: string | null;
+            /** Projects */
+            projects?: components["schemas"]["ProjectWrite"][];
             /** Salary Expectation */
             salary_expectation?: string | null;
             /** Work Permit */
             work_permit?: string | null;
+        };
+        /** ProjectRead */
+        ProjectRead: {
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /** Skills */
+            skills: string[];
+            /** Url */
+            url: string | null;
+        };
+        /**
+         * ProjectWrite
+         * @description Something the user built, in their own words. An email draft may quote it as it is.
+         */
+        ProjectWrite: {
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /** Skills */
+            skills?: string[];
+            /** Url */
+            url?: string | null;
         };
         /** ReadinessChecksOut */
         ReadinessChecksOut: {

@@ -78,3 +78,25 @@ def test_the_draft_never_reads_the_cv_text_or_the_users_notes(path: Path) -> Non
     assert ("Cv", "text") not in attributes
     assert ("Application", "notes") not in attributes
     assert ("Application", "email_draft") not in attributes
+
+
+def test_a_draft_reads_only_the_name_the_links_and_the_projects_from_the_saved_details() -> None:
+    """Not the phone, the email address, the salary expectation or anything added later."""
+    source = (APP / "services" / "draft_service.py").read_text(encoding="utf-8")
+    used = {
+        attribute
+        for name, attribute in _attributes(APP / "services" / "draft_service.py")
+        if name == "ApplicationProfile"
+    }
+
+    assert used == {
+        "user_id",
+        "full_name",
+        "linkedin_url",
+        "github_url",
+        "portfolio_url",
+        "projects",
+    }
+    # Never the whole row, nor the service that returns it.
+    assert "select(ApplicationProfile)" not in source
+    assert "profile_service" not in source

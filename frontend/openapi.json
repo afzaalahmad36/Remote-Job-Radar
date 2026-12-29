@@ -1522,7 +1522,7 @@
         "type": "object"
       },
       "ProfileRead": {
-        "description": "The caller's saved details; every field is null before the first save.",
+        "description": "The caller's saved details; before the first save every field is null and `projects` is\nempty.",
         "properties": {
           "email": {
             "anyOf": [
@@ -1623,6 +1623,13 @@
             ],
             "title": "Portfolio Url"
           },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectRead"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
           "salary_expectation": {
             "anyOf": [
               {
@@ -1663,7 +1670,7 @@
       },
       "ProfileWrite": {
         "additionalProperties": false,
-        "description": "All the details as one document: saving replaces what was stored, and a field left out,\nnull or blank is cleared.",
+        "description": "All the details as one document: saving replaces what was stored, and a field left out,\nnull or blank is cleared. The exception is `projects`: left out, the saved ones stay; an empty\nlist deletes them.",
         "properties": {
           "email": {
             "anyOf": [
@@ -1773,6 +1780,14 @@
             ],
             "title": "Portfolio Url"
           },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectWrite"
+            },
+            "maxItems": 10,
+            "title": "Projects",
+            "type": "array"
+          },
           "salary_expectation": {
             "anyOf": [
               {
@@ -1799,6 +1814,88 @@
           }
         },
         "title": "ProfileWrite",
+        "type": "object"
+      },
+      "ProjectRead": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Skills",
+            "type": "array"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "skills",
+          "url"
+        ],
+        "title": "ProjectRead",
+        "type": "object"
+      },
+      "ProjectWrite": {
+        "additionalProperties": false,
+        "description": "Something the user built, in their own words. An email draft may quote it as it is.",
+        "properties": {
+          "description": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Skills",
+            "type": "array"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ],
+        "title": "ProjectWrite",
         "type": "object"
       },
       "ReadinessChecksOut": {
@@ -2667,7 +2764,7 @@
     },
     "/api/v1/applications/{application_id}/draft": {
       "post": {
-        "description": "A template email for this application, for you to edit and send yourself.\n\nBuilt from the job's public fields and the skills your CV and the job both name. No model is\nused and nothing is stored or sent: save what you keep with PATCH `email_draft`.",
+        "description": "A template email for this application, for you to edit and send yourself.\n\nBuilt from the job's public fields, the skills your CV and the job both name, and the name,\nlinks and projects saved in your profile (at most 2 projects, those that share skills with\nthe job). No model is used and nothing is stored or sent: save what you keep with PATCH\n`email_draft`.",
         "operationId": "draft_email_api_v1_applications__application_id__draft_post",
         "parameters": [
           {
@@ -3705,7 +3802,7 @@
         ]
       },
       "put": {
-        "description": "Save your details. The body replaces what was stored: a field left out is cleared. A link\nwithout `https://` gets it.",
+        "description": "Save your details. The body replaces what was stored: a field left out is cleared,\nexcept `projects`, which then stay as they are (send an empty list to delete them). A link\nwithout `https://` gets it.",
         "operationId": "put_profile_api_v1_profile_put",
         "requestBody": {
           "content": {

@@ -168,6 +168,8 @@ memory only, never in browser storage, the address or a log.
 
 - Nothing is copied without a click, and nothing is filled in or sent for the user. What was copied
   stays in the computer's clipboard, which the app cannot clear for you.
+- An email draft uses the name, the links and the saved projects from here, nothing else. There is no
+  editor for projects yet: this form does not send them, so ones saved through the API stay.
 - `src/lib/profile.ts` lists the fields once. Its checks only let a message name the field; the API's
   checks are the ones that count.
 - Leaving with unsaved changes asks first. "Delete my details" takes a second click.

@@ -114,9 +114,10 @@ curl -s "$BASE/preferences" -H "Authorization: Bearer $TOKEN"
 
 What application forms keep asking for, kept so you can copy it. The app never fills in or sends a
 form. Every field is optional; `PUT` **replaces** everything, so a field you leave out is cleared.
-The values are stored **exactly as written** (not masked like a CV), are never logged, scored, used
-in a draft or sent to a model, and are deleted with the account. Do not put passwords or ID numbers
-here.
+The one exception is `projects`: leave it out and the saved ones stay, send `[]` to delete them.
+The values are stored **as written** (not masked like a CV), are never logged, scored or sent to a
+model, and are deleted with the account. An email draft uses the name, the three links and the
+projects, and nothing else from here. Do not put passwords or ID numbers here.
 
 ```bash
 curl -s -X PUT "$BASE/profile" \
@@ -132,14 +133,23 @@ curl -s -X PUT "$BASE/profile" \
         "introduction": "I build web apps, mostly with Python.",
         "notice_period": "One month",
         "salary_expectation": "USD 90,000 per year",
-        "work_permit": "Citizen"
+        "work_permit": "Citizen",
+        "projects": [
+          {
+            "name": "Job Radar",
+            "description": "Collects job posts and scores them against a CV.",
+            "skills": ["Python", "FastAPI", "PostgreSQL"],
+            "url": "https://github.com/alex-example/job-radar"
+          }
+        ]
       }'
 curl -s "$BASE/profile" -H "Authorization: Bearer $TOKEN"
 curl -s -X DELETE "$BASE/profile" -H "Authorization: Bearer $TOKEN"   # 204, also when empty
 ```
 
 A link without `https://` gets it. The introduction holds 2,000 characters, a link 500, the phone 50
-and every other line 200.
+and every other line 200. At most 10 projects, each with a name (100), a description of one or two
+sentences (300), up to 20 skills and an optional link.
 
 Levels: `intern junior mid senior lead principal`. Policies: `remote hybrid onsite`. Periods:
 `year month week day hour`. A minimum salary needs an amount, a 3-letter currency and a period
@@ -229,8 +239,10 @@ curl -s -X DELETE "$BASE/applications/$APP_ID" -H "Authorization: Bearer $TOKEN"
 ```
 
 The draft names the role and company, lists the skills your CV and the job both name (only the
-skill list is read, never the CV text) and ends with `[Your name]`; a sentence whose fact is
-missing is left out.
+skill list is read, never the CV text), quotes up to 2 of your saved projects and ends with your
+saved name and links (`[Your name]` when no name is saved). The projects are the ones that share
+most skills with the job; when the post names no skills it is your first project, and when none
+shares a skill the draft names none. A sentence whose fact is missing is left out.
 
 Notes are at most 5,000 characters and a draft at most 10,000 (`422` beyond). Both are personal
 data: never logged and never sent to a model.

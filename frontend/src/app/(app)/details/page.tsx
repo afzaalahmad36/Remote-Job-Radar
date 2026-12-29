@@ -14,8 +14,8 @@ export default function DetailsPage() {
         field is optional, and nothing is ever sent for you.
       </p>
       <p className="mt-2 text-sm text-muted">
-        Stored as you type it, and not used for scores or drafts. Do not put passwords or ID numbers
-        here.
+        Stored as you type it. Email drafts are signed with your name and links; nothing else here
+        is used for drafts, and none of it for scores. Do not put passwords or ID numbers here.
       </p>
       <div className="mt-6">
         <ProfileForm />

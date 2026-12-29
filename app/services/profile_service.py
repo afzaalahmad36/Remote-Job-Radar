@@ -1,7 +1,8 @@
 """The user's details for job forms: read, save, delete.
 
 They are personal data stored as written, so this module logs nothing at all and imports no LLM
-client, HTTP library or task (tests check it). Nothing else in the app reads them.
+client, HTTP library or task (tests check it). The only other reader is `draft_service`, which
+selects the name, the links and the projects for an email draft.
 """
 
 import uuid
@@ -24,8 +25,13 @@ async def get_profile(session: AsyncSession, user_id: uuid.UUID) -> ApplicationP
 async def save_profile(
     session: AsyncSession, user_id: uuid.UUID, data: ProfileWrite
 ) -> ApplicationProfile:
-    """Store the details, replacing earlier ones, in one INSERT ... ON CONFLICT."""
-    values = data.model_dump()
+    """Store the details, replacing earlier ones, in one INSERT ... ON CONFLICT.
+
+    Projects the request does not mention stay as they are, so a client that does not know the
+    field cannot delete them by saving a phone number.
+    """
+    left_out = {"projects"} - data.model_fields_set
+    values = data.model_dump(exclude=left_out)
     statement = (
         insert(ApplicationProfile)
         .values(user_id=user_id, **values)

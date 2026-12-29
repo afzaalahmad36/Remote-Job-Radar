@@ -177,7 +177,8 @@ holds a CV's text, the skills list, the CV's embedding, or the name, phone and l
 job forms. **Recommended for every instance other people can sign up to or be given an
 account on.** What it costs: after a restore, every user has to upload their CV and enter their details for job forms again, and their
 stored match scores stay until the next scoring run removes them. What it does **not** remove:
-account emails and password hashes, preference notes, application notes and drafts, and the jobs.
+account emails and password hashes, preference notes, application notes and drafts (a draft a user
+saved is signed with their name and links and may quote their projects), and the jobs.
 If those matter as much, the dump has to be cut further; this script does not do that.
 
 ### Keeping personal data no longer than needed

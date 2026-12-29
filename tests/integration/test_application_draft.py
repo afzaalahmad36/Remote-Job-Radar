@@ -20,6 +20,20 @@ from tests.integration.test_match_service import add_cv, add_job
 
 CV_CANARY = "CANARY-CV-TEXT-4471"
 NOTES_CANARY = "CANARY-NOTES-4471"
+PROFILE = "/api/v1/profile"
+DETAILS = {
+    "full_name": "Alex Example",
+    "github_url": "https://github.com/alex-example",
+    "projects": [
+        {"name": "Shop", "description": "A web shop.", "skills": ["React"]},
+        {
+            "name": "Radar",
+            "description": "Finds jobs.",
+            "skills": ["python"],
+            "url": "https://radar.example.com",
+        },
+    ],
+}
 
 
 async def tracked_job(
@@ -182,3 +196,77 @@ async def test_the_draft_still_works_from_the_copy_after_the_post_is_deleted(
         assert canary not in response.text
         assert canary not in caplog.text
         assert canary not in repr(tuple(copy))
+
+
+async def test_the_draft_is_signed_and_names_the_project_that_suits_the_job(
+    db_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers, user_id = await signed_in(db_client, db_session)
+    application_id = await tracked_job(db_client, db_session, headers, user_id, stack=["Python"])
+    assert (await db_client.put(PROFILE, headers=headers, json=DETAILS)).status_code == 200
+
+    draft = (await db_client.post(f"{APPLICATIONS}/{application_id}/draft", headers=headers)).json()
+
+    assert (
+        "A project I have worked on:\n- Radar: Finds jobs.\n  https://radar.example.com\n\n"
+        in draft["body"]
+    )
+    assert "Shop" not in draft["body"]
+    assert draft["body"].endswith("Best regards,\nAlex Example\nhttps://github.com/alex-example")
+
+
+async def test_after_the_post_is_deleted_the_draft_names_the_first_project(
+    db_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers, user_id = await signed_in(db_client, db_session)
+    application_id = await tracked_job(db_client, db_session, headers, user_id, stack=["Python"])
+    await db_client.put(PROFILE, headers=headers, json=DETAILS)
+    await delete_feeds(db_client, db_session, headers, user_id)
+
+    draft = (await db_client.post(f"{APPLICATIONS}/{application_id}/draft", headers=headers)).json()
+
+    assert "- Shop: A web shop." in draft["body"]
+    assert "Radar" not in draft["body"]
+    assert "Alex Example" in draft["body"]
+
+
+async def test_a_draft_never_uses_another_users_details(
+    db_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    other, _ = await signed_in(db_client, db_session, "other@example.com")
+    await db_client.put(PROFILE, headers=other, json=DETAILS)
+    headers, user_id = await signed_in(db_client, db_session, "owner@example.com")
+    application_id = await tracked_job(db_client, db_session, headers, user_id, stack=["Python"])
+
+    draft = (await db_client.post(f"{APPLICATIONS}/{application_id}/draft", headers=headers)).json()
+
+    assert draft["body"].endswith("Best regards,\n[Your name]")
+    assert "Radar" not in draft["body"]
+
+
+async def test_the_other_saved_details_never_reach_the_draft_and_none_reach_the_logs(
+    db_client: AsyncClient, db_session: AsyncSession, caplog: Any
+) -> None:
+    headers, user_id = await signed_in(db_client, db_session)
+    application_id = await tracked_job(db_client, db_session, headers, user_id, stack=["Python"])
+    private = {
+        "phone": "PRIVATE-1",
+        "email": "private-2@example.com",
+        "location": "PRIVATE-3",
+        "introduction": "PRIVATE-4",
+        "notice_period": "PRIVATE-5",
+        "salary_expectation": "PRIVATE-6",
+        "work_permit": "PRIVATE-7",
+    }
+    saved = await db_client.put(PROFILE, headers=headers, json={**DETAILS, **private})
+    assert saved.status_code == 200
+
+    with caplog.at_level(logging.DEBUG):
+        response = await db_client.post(f"{APPLICATIONS}/{application_id}/draft", headers=headers)
+
+    assert "Radar" in response.text
+    for value in private.values():
+        assert value not in response.text
+        assert value not in caplog.text
+    for shown in ("Alex Example", "alex-example", "Finds jobs"):
+        assert shown not in caplog.text

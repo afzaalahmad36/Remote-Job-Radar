@@ -26,8 +26,18 @@ FULL = {
     "notice_period": "One month",
     "salary_expectation": "USD 90,000 per year",
     "work_permit": "Citizen",
+    "projects": [
+        {
+            "name": "Radar",
+            "description": "Finds jobs and scores them.",
+            "skills": ["Python", "PostgreSQL"],
+            "url": "https://radar.example.com",
+        },
+        {"name": "Shop", "description": "A web shop.", "skills": [], "url": None},
+    ],
 }
-EMPTY = dict.fromkeys(FULL)
+EMPTY: dict[str, object] = {**dict.fromkeys(FULL), "projects": []}
+PROJECT = {"name": "Radar", "description": "Finds jobs."}
 CANARY = "PROFILE-CANARY-58"
 
 
@@ -72,10 +82,64 @@ async def test_saving_again_replaces_everything_and_keeps_one_row(
     ann = await auth_headers(db_client, "ann@example.com")
     await db_client.put(PROFILE, json=FULL, headers=ann)
 
-    body = (await db_client.put(PROFILE, json={"phone": "555 0100"}, headers=ann)).json()
+    changed = {"phone": "555 0100", "projects": []}
+    body = (await db_client.put(PROFILE, json=changed, headers=ann)).json()
 
     assert {key: body[key] for key in FULL} == {**EMPTY, "phone": "555 0100"}
     assert await count_rows(db_session) == 1
+
+
+async def test_projects_a_save_does_not_mention_stay_and_an_empty_list_deletes_them(
+    db_client: AsyncClient,
+) -> None:
+    """So a client that does not know the field cannot delete them by saving a phone number."""
+    ann = await auth_headers(db_client, "ann@example.com")
+    await db_client.put(PROFILE, json=FULL, headers=ann)
+
+    body = (await db_client.put(PROFILE, json={"phone": "555 0100"}, headers=ann)).json()
+    assert body["projects"] == FULL["projects"]
+    assert body["full_name"] is None
+
+    await db_client.put(PROFILE, json={"projects": []}, headers=ann)
+    assert (await db_client.get(PROFILE, headers=ann)).json()["projects"] == []
+
+
+async def test_a_project_is_tidied_and_its_skills_get_the_dictionary_spelling(
+    db_client: AsyncClient,
+) -> None:
+    ann = await auth_headers(db_client, "ann@example.com")
+    sent = {
+        "name": "  Radar\n",
+        "description": "Finds\r\n\r\njobs.\x00 ",
+        "skills": ["postgres", " ", "PostgreSQL", "Own  Tool"],
+        "url": "radar.example.com",
+    }
+
+    response = await db_client.put(PROFILE, json={"projects": [sent]}, headers=ann)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["projects"] == [
+        {
+            "name": "Radar",
+            "description": "Finds jobs.",
+            "skills": ["PostgreSQL", "Own Tool"],
+            "url": "https://radar.example.com",
+        }
+    ]
+
+
+async def test_the_largest_allowed_projects_are_accepted(db_client: AsyncClient) -> None:
+    ann = await auth_headers(db_client, "ann@example.com")
+    largest = {
+        "name": "n" * 100,
+        "description": "d" * 300,
+        "skills": [f"{n:02}" + "s" * 48 for n in range(20)],
+    }
+
+    response = await db_client.put(PROFILE, json={"projects": [largest] * 10}, headers=ann)
+
+    assert response.status_code == 200, response.text
+    assert len(response.json()["projects"]) == 10
 
 
 async def test_deleting_removes_the_row_and_may_be_repeated(
@@ -148,6 +212,17 @@ async def test_values_are_tidied(
         {"portfolio_url": "example.com/" + CANARY + "x" * 500},
         {"full_name": [CANARY]},
         {"password": CANARY},  # not a field
+        {"projects": None},
+        {"projects": CANARY},
+        {"projects": [PROJECT] * 11},
+        {"projects": [{"name": CANARY}]},  # no description
+        {"projects": [{**PROJECT, "name": " \n "}]},
+        {"projects": [{**PROJECT, "name": CANARY + "x" * 100}]},
+        {"projects": [{**PROJECT, "description": CANARY + "x" * 300}]},
+        {"projects": [{**PROJECT, "skills": [CANARY + "x" * 50]}]},
+        {"projects": [{**PROJECT, "skills": [f"{CANARY}-{n}" for n in range(21)]}]},
+        {"projects": [{**PROJECT, "url": f"javascript:{CANARY}"}]},
+        {"projects": [{**PROJECT, "secret": CANARY}]},
     ],
 )
 async def test_a_refused_value_is_a_422_that_does_not_repeat_it(
@@ -168,7 +243,8 @@ async def test_the_details_never_reach_a_log_line(
     ann = await auth_headers(db_client, "ann@example.com")
 
     with caplog.at_level(logging.DEBUG):
-        body = {"full_name": CANARY, "introduction": CANARY}
+        project = {"name": CANARY, "description": CANARY, "skills": [CANARY]}
+        body = {"full_name": CANARY, "introduction": CANARY, "projects": [project]}
         assert (await db_client.put(PROFILE, json=body, headers=ann)).status_code == 200
         assert CANARY in (await db_client.get(PROFILE, headers=ann)).text
         await db_client.put(PROFILE, json={"email": CANARY}, headers=ann)
@@ -195,6 +271,21 @@ async def test_the_database_allows_one_profile_per_user_and_limits_the_introduct
     with pytest.raises(IntegrityError, match="uq_application_profiles_user_id"):
         async with db_session.begin_nested():
             await db_session.execute(insert, {"user": ann, "size": 1})
+
+
+@pytest.mark.parametrize("projects", ["{}", "null", '"x"', str([1] * 11)])
+async def test_the_database_holds_only_a_list_of_at_most_10_projects(
+    db_client: AsyncClient, db_session: AsyncSession, projects: str
+) -> None:
+    await auth_headers(db_client, "ann@example.com")
+    insert = text(
+        "INSERT INTO application_profiles (id, user_id, projects) "
+        "SELECT gen_random_uuid(), id, CAST(:projects AS jsonb) FROM users"
+    )
+
+    with pytest.raises(IntegrityError, match="projects_size"):
+        async with db_session.begin_nested():
+            await db_session.execute(insert, {"projects": projects})
 
 
 def test_the_request_and_the_response_list_exactly_these_fields() -> None:
