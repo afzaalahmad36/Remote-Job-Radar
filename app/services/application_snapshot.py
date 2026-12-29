@@ -1,8 +1,9 @@
 """The copy of a job that an application keeps, so its history survives the job.
 
-A job disappears with its feed. Its title, company, apply link, apply email and feed name are
-copied onto the application when tracking starts, again on every change to the application, and
-once more just before a feed is deleted. Only these public post fields are written here.
+A job disappears with its feed. Its title, company, apply link, apply email, feed name and the link
+to the original post are copied onto the application when tracking starts, again on every change to
+the application, and once more just before a feed is deleted. Only these public post fields are
+written here.
 """
 
 from sqlalchemy import update
@@ -28,6 +29,7 @@ async def refresh_snapshots(session: AsyncSession, *where: ColumnElement[bool]) 
             job_apply_url=Job.apply_url,
             job_apply_email=Job.apply_email,
             job_source_name=Source.name,
+            job_post_url=Job.post_url,
             updated_at=Application.updated_at,
         )
         .execution_options(synchronize_session=False)

@@ -25,6 +25,7 @@ const application = (changes: Partial<ApplicationDetail> = {}): ApplicationDetai
     apply_url: null,
     apply_email: "jobs@acme.example",
     source_name: "Invented feed",
+    post_url: "https://news.example.com/item?id=1",
   },
   has_notes: false,
   has_draft: false,
@@ -48,6 +49,7 @@ const application = (changes: Partial<ApplicationDetail> = {}): ApplicationDetai
     posted_at: null,
     apply_email: "jobs@acme.example",
     apply_url: "javascript:alert(1)",
+    post_url: null,
   },
   ...changes,
 });
@@ -269,6 +271,7 @@ describe("a deleted post", () => {
       apply_url: "https://example.com/apply",
       apply_email: "jobs@acme.example",
       source_name: "Invented feed",
+    post_url: "https://news.example.com/item?id=1",
     },
   };
 
@@ -279,6 +282,9 @@ describe("a deleted post", () => {
     expect(screen.getByText("Acme Corp")).toBeDefined();
     expect(screen.getByRole("link", { name: "Email jobs@acme.example" })).toBeDefined();
     expect(screen.getByRole("link", { name: /Apply on/ })).toBeDefined();
+    expect(screen.getByRole("link", { name: "View original post" }).getAttribute("href")).toBe(
+      "https://news.example.com/item?id=1",
+    );
     expect(field("Notes").value).toBe("call on Monday");
     expect(screen.getByText(/Started tracking as Shortlisted/)).toBeDefined();
   });

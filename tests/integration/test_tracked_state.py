@@ -96,5 +96,5 @@ def test_the_jobs_response_lists_exactly_these_fields() -> None:
         "id", "source_id", "external_id", "raw_text", "posted_at", "extraction_status",
         "created_at", "title", "company", "stack", "seniority", "salary_min", "salary_max",
         "salary_currency", "remote_policy", "apply_email", "apply_url", "application_id",
-        "application_status",
+        "application_status", "post_url",
     }  # fmt: skip

@@ -134,7 +134,7 @@ export function JobCard({ job, sourceName }: { job: Job; sourceName?: string }) 
             applicationId={job.application_id}
             status={job.application_status}
           />
-          <ApplyLinks url={job.apply_url} email={job.apply_email} />
+          <ApplyLinks url={job.apply_url} email={job.apply_email} postUrl={job.post_url} />
         </div>
       </div>
     </article>

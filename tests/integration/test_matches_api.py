@@ -425,6 +425,7 @@ def test_the_response_models_have_exactly_these_fields() -> None:
         "posted_at",
         "apply_email",
         "apply_url",
+        "post_url",
     }
     assert set(MatchOut.model_fields) == {
         "job",

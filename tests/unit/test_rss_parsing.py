@@ -5,7 +5,13 @@ from pathlib import Path
 import pytest
 
 from app.ingestion.base import FetchError
-from app.ingestion.rss import MAX_ENTRIES, MAX_EXTERNAL_ID_LENGTH, _posted_at, parse_feed
+from app.ingestion.rss import (
+    MAX_ENTRIES,
+    MAX_EXTERNAL_ID_LENGTH,
+    MAX_POST_URL_LENGTH,
+    _posted_at,
+    parse_feed,
+)
 from app.ingestion.text import MAX_TEXT_CHARS
 from tests.fakes import feed_bytes
 
@@ -81,6 +87,54 @@ def test_an_id_too_long_for_the_column_is_replaced_by_its_hash() -> None:
 
     assert job.external_id.startswith("sha256:")
     assert len(job.external_id) <= MAX_EXTERNAL_ID_LENGTH
+
+
+# --- the link to the original post ----------------------------------------------------------------
+
+
+def post_url(link: str) -> str | None:
+    feed = rss(f"<title>T</title><guid isPermaLink='false'>id-1</guid><link>{link}</link>")
+    return parse_feed(feed)[1][0].post_url
+
+
+def test_the_link_is_kept_beside_a_guid_that_is_not_a_web_address() -> None:
+    job = parse_feed(
+        rss("<title>T</title><guid>id-1</guid><link>https://example.com/a?b=1</link>")
+    )[1][0]
+
+    assert (job.external_id, job.post_url) == ("id-1", "https://example.com/a?b=1")
+
+
+def test_an_entry_without_a_link_has_no_post_url() -> None:
+    feed = rss("<title>T</title><guid isPermaLink='false'>id-1</guid>")
+
+    assert parse_feed(feed)[1][0].post_url is None
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "javascript:alert(1)",
+        "data:text/html,x",
+        "ftp://example.com/a",
+        "/jobs/1",
+        "https://",
+        "https://bank.example@evil.example/",
+        "https://example.com/a b",
+        "https://example.com\\@evil.example/",
+        "https://[broken/",
+    ],
+)
+def test_an_unusable_link_is_dropped_and_the_post_is_kept(link: str) -> None:
+    assert post_url(link) is None
+
+
+def test_a_link_over_the_limit_is_dropped_not_cut() -> None:
+    start = "https://example.com/"
+    longest = start + "x" * (MAX_POST_URL_LENGTH - len(start))
+
+    assert post_url(longest) == longest
+    assert post_url(longest + "x") is None
 
 
 # --- duplicates ----------------------------------------------------------------------------------

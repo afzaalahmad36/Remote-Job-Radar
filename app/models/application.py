@@ -72,6 +72,7 @@ class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     job_apply_url: Mapped[str | None] = mapped_column(Text, default=None)
     job_apply_email: Mapped[str | None] = mapped_column(String(320), default=None)
     job_source_name: Mapped[str | None] = mapped_column(String(255), default=None)
+    job_post_url: Mapped[str | None] = mapped_column(Text, default=None)
 
     def __repr__(self) -> str:
         # Notes and draft are the user's words: say only what is safe to print.

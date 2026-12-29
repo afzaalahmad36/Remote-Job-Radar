@@ -27,6 +27,7 @@ function card(
       title,
       company: "Acme Corp",
       apply_url: null,
+      post_url: null,
       apply_email: null,
       source_name: "Invented feed",
     },
@@ -49,6 +50,7 @@ function card(
       posted_at: null,
       apply_email: null,
       apply_url: null,
+      post_url: null,
     },
     ...changes,
   };

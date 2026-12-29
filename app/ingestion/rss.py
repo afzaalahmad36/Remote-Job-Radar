@@ -5,7 +5,7 @@ import io
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 import feedparser
 import httpx
@@ -22,6 +22,7 @@ MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 MAX_ENTRIES = 200
 MAX_REDIRECTS = 3
 MAX_EXTERNAL_ID_LENGTH = 255  # the jobs.external_id column size
+MAX_POST_URL_LENGTH = 2_000  # longer links are dropped, not cut: half a link leads nowhere
 MAX_ETAG_LENGTH = 255  # sources.etag
 MAX_LAST_MODIFIED_LENGTH = 100  # sources.last_modified
 
@@ -186,7 +187,28 @@ def _entry_to_job(entry: Any) -> RawJob | None:
         external_id=_external_id(entry),
         raw_text=raw_text[:MAX_TEXT_CHARS],
         posted_at=_posted_at(entry),
+        post_url=_post_url(entry),
     )
+
+
+def _post_url(entry: Any) -> str | None:
+    """The entry's link if it is an ordinary web address, else None.
+
+    A feed is untrusted: this keeps `javascript:` links, links with a user name in them (which
+    disguise where they go) and links with spaces or control characters out of the database. The
+    web app checks again before it makes anything clickable."""
+    link = _clean(entry.get("link"))
+    if link is None or len(link) > MAX_POST_URL_LENGTH:
+        return None
+    if not link.isprintable() or " " in link or "\\" in link:
+        return None
+    try:
+        parts = urlsplit(link)
+    except ValueError:  # for example an unclosed "[" in the host
+        return None
+    if parts.scheme not in ("http", "https") or not parts.hostname or "@" in parts.netloc:
+        return None
+    return link
 
 
 def _entry_html(entry: Any) -> str:

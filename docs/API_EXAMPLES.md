@@ -206,7 +206,7 @@ data: never logged and never sent to a model.
 
 Deleting a source deletes its jobs but **keeps the applications** that track them. Their `job`
 becomes `null` (and `score` with it), and `snapshot` still holds the title, company, apply link,
-apply email and feed name; a draft is written from that copy, without the skills sentence. Adding
+apply email, feed name and `post_url` (the link to the original post); a draft is written from that copy, without the skills sentence. Adding
 the same feed again does not re-link them: tracking one of its new jobs makes a second card.
 
 ## Walkthrough on Windows (PowerShell + `curl.exe`)

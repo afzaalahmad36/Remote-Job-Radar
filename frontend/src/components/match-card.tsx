@@ -163,7 +163,7 @@ export function MatchCard({
             applicationId={match.application_id}
             status={match.application_status}
           />
-          <ApplyLinks url={job.apply_url} email={job.apply_email} />
+          <ApplyLinks url={job.apply_url} email={job.apply_email} postUrl={job.post_url} />
         </div>
       </div>
       <WhyThisScore jobId={job.id} />

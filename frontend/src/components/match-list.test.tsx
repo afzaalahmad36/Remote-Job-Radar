@@ -30,6 +30,7 @@ function match(changes: Partial<Match> = {}, job: Partial<Match["job"]> = {}): M
       posted_at: "2026-11-05T23:30:00Z",
       apply_email: "jobs@example.com",
       apply_url: "https://example.com/apply",
+  post_url: "https://news.example.com/item?id=1",
       ...job,
     },
     score: 75,
@@ -96,6 +97,9 @@ describe("MatchList", () => {
     expect(apply.getAttribute("rel")).toBe("noopener noreferrer");
     expect(apply.getAttribute("target")).toBe("_blank");
     expect(card.getByRole("link", { name: "Email jobs@example.com" })).toBeDefined();
+    expect(card.getByRole("link", { name: "View original post" }).getAttribute("href")).toBe(
+      "https://news.example.com/item?id=1",
+    );
     expect(fetchMock.mock.calls[0]![0]).toBe("/api/v1/matches?limit=20&offset=0");
   });
 
@@ -108,6 +112,7 @@ describe("MatchList", () => {
           {
             title: hostile,
             apply_url: "javascript:alert(1)",
+            post_url: "javascript:alert(2)",
             apply_email: "a@example.com?bcc=b@example.com",
           },
         ),

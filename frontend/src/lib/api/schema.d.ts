@@ -747,6 +747,8 @@ export interface components {
             apply_url: string | null;
             /** Company */
             company: string | null;
+            /** Post Url */
+            post_url: string | null;
             /** Source Name */
             source_name: string | null;
             /** Title */
@@ -923,6 +925,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Post Url */
+            post_url: string | null;
             /** Posted At */
             posted_at: string | null;
             /** Raw Text */
@@ -999,6 +1003,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Post Url */
+            post_url: string | null;
             /** Posted At */
             posted_at: string | null;
             remote_policy: components["schemas"]["RemotePolicy"] | null;

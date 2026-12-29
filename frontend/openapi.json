@@ -304,6 +304,17 @@
             ],
             "title": "Company"
           },
+          "post_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Post Url"
+          },
           "source_name": {
             "anyOf": [
               {
@@ -332,7 +343,8 @@
           "company",
           "apply_url",
           "apply_email",
-          "source_name"
+          "source_name",
+          "post_url"
         ],
         "title": "ApplicationSnapshotOut",
         "type": "object"
@@ -728,6 +740,17 @@
             "title": "Id",
             "type": "string"
           },
+          "post_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Post Url"
+          },
           "posted_at": {
             "anyOf": [
               {
@@ -828,6 +851,7 @@
           "external_id",
           "raw_text",
           "posted_at",
+          "post_url",
           "extraction_status",
           "created_at",
           "title",
@@ -972,6 +996,17 @@
             "title": "Id",
             "type": "string"
           },
+          "post_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Post Url"
+          },
           "posted_at": {
             "anyOf": [
               {
@@ -1085,7 +1120,8 @@
           "salary_period",
           "posted_at",
           "apply_email",
-          "apply_url"
+          "apply_url",
+          "post_url"
         ],
         "title": "MatchJobOut",
         "type": "object"

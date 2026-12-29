@@ -147,6 +147,7 @@ async def _insert_jobs(
             # Capped here too, so no fetcher (RSS today, Telegram later) can store a huge text.
             "raw_text": job.raw_text[:MAX_TEXT_CHARS],
             "posted_at": job.posted_at,
+            "post_url": job.post_url,
             "extraction_status": ExtractionStatus.PENDING,
         }
         # A fixed order means two overlapping syncs take their row locks in the same order,

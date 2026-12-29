@@ -35,6 +35,7 @@ def _card(row: service.ApplicationRow) -> ApplicationOut:
             apply_url=row.application.job_apply_url,
             apply_email=row.application.job_apply_email,
             source_name=row.application.job_source_name,
+            post_url=row.application.job_post_url,
         ),
         score=row.score,
         has_notes=row.has_notes,

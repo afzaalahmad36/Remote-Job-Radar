@@ -123,6 +123,16 @@ async def test_only_new_posts_are_inserted_on_a_later_sync(
     assert (summary.fetched, summary.inserted, summary.skipped) == (4, 1, 3)
 
 
+async def test_the_link_to_the_original_post_is_stored(db_session: AsyncSession) -> None:
+    source = await make_source(db_session)
+    posts = [RawJob("a", "text", None, "https://example.com/a"), RawJob("b", "text", None)]
+
+    await _insert_jobs(db_session, source.id, posts)
+
+    stored = [job.post_url for job in await jobs_of(db_session, source)]
+    assert stored == ["https://example.com/a", None]
+
+
 async def test_a_post_that_already_exists_is_skipped_not_an_error(
     db_session: AsyncSession, fetchers: dict, feed_server: FakeFeedServer
 ) -> None:

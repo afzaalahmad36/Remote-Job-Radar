@@ -62,8 +62,8 @@ A warm theme: a cream page, white cards, warm greys and one orange accent.
 - **Shared pieces** live in [src/components/ui/](src/components/ui/): the class lists for buttons,
   cards, fields and links (`styles.ts`), hand-drawn line icons (`icon.tsx`, hidden from screen
   readers: the text next to an icon is what is read), the brand mark, the sign-in frame, pills and
-  the status colours, the score ring, the company avatar, the apply links and the loading, empty and
-  failed states.
+  the status colours, the score ring, the company avatar, the apply links (with "View
+  original post") and the loading, empty and failed states.
 - **No `style` attributes.** The security policy allows styles only with the page's nonce, so a
   `style="..."` written into the HTML would be blocked. Sizes and colours are classes; the score
   ring and the skills bar are SVG shapes whose length is an SVG attribute.

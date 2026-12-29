@@ -117,6 +117,9 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sources.id", ondelete="CASCADE"))
     external_id: Mapped[str] = mapped_column(String(255))
     raw_text: Mapped[str] = mapped_column(Text)
+    # The post's own web page, from the feed (NULL when it gave no usable link). Not the apply link,
+    # which extraction finds in the text: this one may be a discussion page.
+    post_url: Mapped[str | None] = mapped_column(Text, default=None)
 
     # Filled in by LLM extraction, so everything below starts empty (NULL).
     title: Mapped[str | None] = mapped_column(String(500), default=None)

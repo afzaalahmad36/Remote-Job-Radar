@@ -59,6 +59,7 @@ class ApplicationSnapshotOut(BaseModel):
     apply_url: str | None
     apply_email: str | None
     source_name: str | None  # the feed the post came from
+    post_url: str | None  # the original post's web page, when the feed gave one
 
 
 class ApplicationOut(BaseModel):

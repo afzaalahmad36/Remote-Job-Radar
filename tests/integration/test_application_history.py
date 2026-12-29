@@ -24,6 +24,7 @@ SNAPSHOT = (
     Application.job_apply_url,
     Application.job_apply_email,
     Application.job_source_name,
+    Application.job_post_url,
 )
 
 
@@ -34,12 +35,13 @@ async def full_job(session: AsyncSession, user_id: uuid.UUID) -> Job:
     job.company = "Example Co"
     job.apply_url = "https://example.com/apply"
     job.apply_email = "jobs@example.com"
+    job.post_url = POST_URL
     await session.flush()
     return job
 
 
 async def stored(session: AsyncSession, application_id: uuid.UUID) -> tuple[object, ...]:
-    """The job reference and the five copied fields, read from the database."""
+    """The job reference and the six copied fields, read from the database."""
     row = await session.execute(
         select(Application.job_id, *SNAPSHOT).where(Application.id == application_id)
     )
@@ -50,7 +52,15 @@ async def count(session: AsyncSession, model: type) -> int:
     return await session.scalar(select(func.count()).select_from(model)) or 0
 
 
-COPY = ("Python developer", "Example Co", "https://example.com/apply", "jobs@example.com", "feed")
+POST_URL = "https://news.example.com/item?id=1"
+COPY = (
+    "Python developer",
+    "Example Co",
+    "https://example.com/apply",
+    "jobs@example.com",
+    "feed",
+    POST_URL,
+)
 
 
 async def test_tracking_a_job_copies_it_onto_the_application(db_session: AsyncSession) -> None:
@@ -99,6 +109,7 @@ async def test_deleting_the_feed_keeps_the_application_with_the_latest_copy(
         "Final title",
         *COPY[1:4],
         "Renamed feed",
+        POST_URL,
     )
     assert await count(db_session, Job) == 0
     assert await count(db_session, ApplicationEvent) == 1
@@ -116,7 +127,15 @@ async def test_a_feed_can_be_deleted_when_a_tracked_job_has_no_title_and_no_comp
 
     await source_service.delete_source(db_session, user.id, job.source_id)
 
-    assert await stored(db_session, application_id) == (None, None, None, None, None, "feed")
+    assert await stored(db_session, application_id) == (
+        None,
+        None,
+        None,
+        None,
+        None,
+        "feed",
+        None,
+    )
 
 
 async def test_deleting_one_feed_leaves_other_applications_alone(

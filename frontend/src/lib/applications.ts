@@ -70,6 +70,7 @@ export function postOf({ job, snapshot }: Pick<Application, "job" | "snapshot">)
     company: post.company,
     applyUrl: post.apply_url,
     applyEmail: post.apply_email,
+    postUrl: post.post_url,
     deleted: job ? null : from ? `Post deleted, from ${from}` : "Post deleted",
   };
 }
