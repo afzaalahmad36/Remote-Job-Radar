@@ -31,11 +31,12 @@ describe("the link to the original post", () => {
   });
 
   it("is left out when the apply link already opens that page", () => {
-    render(<ApplyLinks url="https://example.com" email={null} postUrl="https://example.com/" />);
+    const tracked = "https://example.com/1?utm_source=rss";
+    render(<ApplyLinks url={tracked} email={null} postUrl="https://example.com/1" />);
 
-    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Apply on example.com",
-    ]);
+    const links = screen.getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual(["Apply on example.com"]);
+    expect(links[0]!.getAttribute("href")).toBe(tracked); // only the comparison ignores tracking
   });
 
   it.each([null, "", "javascript:alert(1)", "https://bank.example@evil.example/"])(

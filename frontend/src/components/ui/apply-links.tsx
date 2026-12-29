@@ -1,7 +1,7 @@
 // How to apply: the post's apply link as the main button, its email beside it, then the original
 // post (left out when the apply link already goes there). Only links that passed
 // `safeWebLink` / `safeMailLink` are shown, and each opens in a new tab without a referrer.
-import { safeMailLink, safeWebLink } from "@/lib/matches/links";
+import { safeMailLink, safeWebLink, samePage } from "@/lib/matches/links";
 
 import { Icon } from "./icon";
 import { button } from "./styles";
@@ -44,7 +44,7 @@ export function ApplyLinks({ url, email, postUrl }: Props) {
             {mail.label}
           </a>
         ))}
-      {post && post.href !== web?.href && (
+      {post && !(web && samePage(web.href, post.href)) && (
         // The tooltip says where it goes.
         <a
           href={post.href}
