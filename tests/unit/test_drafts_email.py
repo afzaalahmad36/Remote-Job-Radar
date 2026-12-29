@@ -2,7 +2,15 @@
 
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from app.drafts.email import MAX_SHARED_SKILLS, DraftFacts, render_email, shared_skills
+from app.drafts.email import (
+    MAX_SHARED_SKILLS,
+    DraftFacts,
+    DraftProject,
+    Sender,
+    matching_projects,
+    render_email,
+    shared_skills,
+)
 
 
 def facts(**changes: object) -> DraftFacts:
@@ -69,11 +77,80 @@ def test_three_skills_are_listed_with_commas_and_and() -> None:
 
 
 def test_one_skill_is_named_alone() -> None:
-    assert "My CV lists Python, which" in render_email(facts(shared_skills=["Python"])).body
+    body = render_email(facts(shared_skills=["Python"])).body
+
+    assert "My CV lists Python, which also appears in your post." in body
 
 
-def test_the_sign_off_is_always_the_placeholder() -> None:
-    assert render_email(facts()).body.endswith("Best regards,\n[Your name]")
+def test_without_a_saved_name_the_sign_off_is_the_placeholder() -> None:
+    for sender in (Sender(), Sender(name="  ")):
+        assert render_email(facts(sender=sender)).body.endswith("Best regards,\n[Your name]")
+
+
+def test_the_sign_off_has_the_saved_name_and_links() -> None:
+    links = ["https://github.com/alex-example", "https://alex.example.com"]
+    body = render_email(facts(sender=Sender("Alex Example", links))).body
+
+    assert body.endswith(
+        "Best regards,\nAlex Example\nhttps://github.com/alex-example\nhttps://alex.example.com"
+    )
+    assert "[" not in body
+
+
+def test_saved_links_without_a_name_keep_the_placeholder() -> None:
+    body = render_email(facts(sender=Sender(links=["https://alex.example.com"]))).body
+
+    assert body.endswith("Best regards,\n[Your name]\nhttps://alex.example.com")
+
+
+def project(name: str, *skills: str, url: str | None = None) -> DraftProject:
+    return DraftProject(name, f"{name} does things.", skills, url)
+
+
+def test_projects_are_quoted_in_the_users_words_before_the_cv_sentence() -> None:
+    projects = [project("Radar", url="https://radar.example.com"), project("Shop")]
+    paragraphs = render_email(facts(sender=Sender(projects=projects))).body.split("\n\n")
+
+    assert paragraphs[3] == (
+        "Projects I have worked on:\n"
+        "- Radar: Radar does things.\n"
+        "  https://radar.example.com\n"
+        "- Shop: Shop does things."
+    )
+    assert paragraphs[4].startswith("My CV is attached.")
+
+
+def test_one_project_has_a_singular_heading() -> None:
+    body = render_email(facts(sender=Sender(projects=[project("Radar")]))).body
+
+    assert "A project I have worked on:\n- Radar: Radar does things.\n\n" in body
+
+
+def test_the_projects_with_most_skills_in_common_come_first_and_at_most_two() -> None:
+    one, two, three = (
+        project("One", "Python"),
+        project("Two", "python", "postgres"),
+        project("Three", "Docker"),
+    )
+
+    assert matching_projects(["Python", "PostgreSQL", "Docker"], [one, two, three]) == [two, one]
+
+
+def test_projects_that_share_as_many_skills_keep_the_users_order() -> None:
+    projects = [project("B", "Python"), project("A", "Python")]
+
+    assert matching_projects(["Python"], projects) == projects
+
+
+def test_a_job_that_names_no_skills_gets_the_first_project() -> None:
+    projects = [project("First"), project("Second", "Python")]
+
+    assert matching_projects([], projects) == projects[:1]
+    assert matching_projects([], []) == []
+
+
+def test_no_project_is_named_when_none_shares_a_skill_with_the_job() -> None:
+    assert matching_projects(["Go"], [project("One", "Python"), project("Two")]) == []
 
 
 def test_whitespace_and_newlines_in_a_post_title_are_collapsed() -> None:

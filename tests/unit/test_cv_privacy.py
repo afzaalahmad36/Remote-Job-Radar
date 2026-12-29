@@ -147,6 +147,7 @@ def test_a_profile_object_never_shows_the_details_when_printed() -> None:
     profile = ApplicationProfile(
         id=uuid.uuid4(), user_id=uuid.uuid4(), full_name="CANARY-NAME-23", phone="CANARY-PHONE-23"
     )
+    profile.projects = [{"name": "CANARY-PROJECT-23"}]
 
     for rendered in (repr(profile), str(profile), f"{[profile]}"):
         assert "CANARY" not in rendered
@@ -155,8 +156,9 @@ def test_a_profile_object_never_shows_the_details_when_printed() -> None:
 # --- the details for job forms: one reader, no logging --------------------------------------------
 
 
-def test_only_the_profile_service_reads_the_details_for_job_forms() -> None:
-    """So no prompt, score, draft, task or log can use them without this list being changed."""
+def test_only_the_profile_and_draft_services_read_the_details_for_job_forms() -> None:
+    """So no prompt, score, task or log can use them without this list being changed. Which columns
+    a draft may read is checked in `test_applications_isolation.py`."""
     names = {"ApplicationProfile", "profile_service", "application_profiles"}
     users = {
         str(path.relative_to(APP).as_posix())
@@ -168,6 +170,7 @@ def test_only_the_profile_service_reads_the_details_for_job_forms() -> None:
         "models/__init__.py",
         "models/application_profile.py",
         "routers/profile.py",
+        "services/draft_service.py",
         "services/profile_service.py",
     }
 

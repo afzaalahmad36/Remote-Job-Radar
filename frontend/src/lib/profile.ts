@@ -3,7 +3,8 @@ import type { components } from "@/lib/api/schema";
 
 export type Profile = components["schemas"]["ProfileRead"];
 export type ProfileBody = components["schemas"]["ProfileWrite"];
-export type FieldName = keyof ProfileBody;
+// `projects` is a list, not a text field. This form does not send it, so saved ones stay.
+export type FieldName = Exclude<keyof ProfileBody, "projects">;
 export type FormValues = Record<FieldName, string>; // as typed
 
 export interface FieldInfo {

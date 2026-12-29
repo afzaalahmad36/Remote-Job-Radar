@@ -140,8 +140,10 @@ async def draft_email(
 ) -> DraftOut:
     """A template email for this application, for you to edit and send yourself.
 
-    Built from the job's public fields and the skills your CV and the job both name. No model is
-    used and nothing is stored or sent: save what you keep with PATCH `email_draft`.
+    Built from the job's public fields, the skills your CV and the job both name, and the name,
+    links and projects saved in your profile (at most 2 projects, those that share skills with
+    the job). No model is used and nothing is stored or sent: save what you keep with PATCH
+    `email_draft`.
     """
     draft = await draft_service.draft_email(session, user.id, application_id)
     return DraftOut(subject=draft.subject, body=draft.body, mailto=draft.mailto)

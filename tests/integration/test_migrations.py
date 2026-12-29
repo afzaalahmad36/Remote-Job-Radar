@@ -443,3 +443,34 @@ def test_the_downgrade_removes_the_details_for_job_forms(
 
     tables = query(test_database_url, "SELECT tablename FROM pg_tables WHERE schemaname='public'")
     assert "application_profiles" not in tables and "applications" in tables
+
+
+def test_the_projects_column_keeps_details_that_were_already_saved(
+    config: Config, test_database_url: str
+) -> None:
+    try:
+        command.downgrade(config, "e8b2f4c6a019")
+        execute(
+            test_database_url,
+            "INSERT INTO users (id, email, hashed_password) "
+            "VALUES (gen_random_uuid(), 'ann@example.com', 'x')",
+        )
+        execute(
+            test_database_url,
+            "INSERT INTO application_profiles (id, user_id, full_name) "
+            "SELECT gen_random_uuid(), id, 'Ann Example' FROM users",
+        )
+        command.upgrade(config, "head")
+
+        saved = query(
+            test_database_url, "SELECT full_name || ' ' || projects FROM application_profiles"
+        )
+        assert saved == ["Ann Example []"]
+
+        command.downgrade(config, "e8b2f4c6a019")
+        assert query(test_database_url, "SELECT full_name FROM application_profiles") == [
+            "Ann Example"
+        ]
+    finally:
+        command.upgrade(config, "head")
+        clear_data(test_database_url)

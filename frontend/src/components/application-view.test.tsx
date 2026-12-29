@@ -197,6 +197,19 @@ describe("the draft", () => {
     expect(button("Save draft").disabled).toBe(false);
   });
 
+  it("asks for a name only when the draft has none", async () => {
+    await open();
+    fetchMock.mockResolvedValueOnce(json(200, { ...draft, mailto: null }));
+    click("Write a draft");
+    await screen.findByText("Draft written. Replace [Your name], then save it.");
+
+    const signed = { ...draft, body: "Hello,\n\nAlex Example", mailto: null };
+    fetchMock.mockResolvedValueOnce(json(200, signed));
+    click("Write a draft");
+    click("Yes, replace it");
+    await screen.findByText("Draft written. Check it, then save it.");
+  });
+
   it("asks before replacing text that is there", async () => {
     await open({ email_draft: "my own words" });
 
