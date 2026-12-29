@@ -8,4 +8,4 @@
 # A line without a reason or a date, or whose date has passed, FAILS the audit: an accepted advisory
 # must be looked at again, not forgotten. (npm has no such list: fix it, or move the dependency.)
 #
-# Empty on purpose: nothing is accepted today.
+CVE-2026-137940 | pillow (comes with fastembed): the crash needs ImageMath divide or modulo, which neither the app nor fastembed uses; no fixed version exists | review by 2027-01-31

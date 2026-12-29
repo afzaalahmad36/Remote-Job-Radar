@@ -69,11 +69,14 @@ def run(path: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_the_real_file_is_valid_and_empty() -> None:
-    result = run(ROOT / ".github" / "audit-ignore.txt")
+def test_the_real_file_accepts_exactly_these_advisories() -> None:
+    text = (ROOT / ".github" / "audit-ignore.txt").read_text(encoding="utf-8")
 
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == ""  # nothing accepted: no --ignore-vuln arguments
+    # A fixed date: an overdue line must fail the audit, not the tests of every pull request.
+    entries = parse(text, today=TODAY)
+
+    # Accepting another one is a decision, so it has to be written here too.
+    assert [entry.advisory for entry in entries] == ["CVE-2026-137940"]
 
 
 def test_the_command_prints_one_argument_per_advisory(tmp_path: Path) -> None:
