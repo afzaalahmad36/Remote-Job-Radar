@@ -1,7 +1,7 @@
 # Web dashboard (Phases 5 and 6)
 
 Next.js (App Router), TypeScript and Tailwind. Register, sign in, sign out, the list of ranked
-matches, jobs, the applications board, sources, the CV page, preferences and the account page. The browser never calls the API; the Next.js server does.
+matches, jobs, the applications board, sources, the CV page, your details for job forms, preferences and the account page. The browser never calls the API; the Next.js server does.
 
 ## Run it with Docker
 
@@ -158,6 +158,19 @@ browser storage, the address or a log.
   hidden by the API. Names stay.
 - **Replacing a CV** discards edited skills. Replacing and deleting take a second click.
 - **Leaving a page** discards edits that were not saved, without asking.
+
+## My details
+
+`/details` holds what job forms keep asking for (name, contact, links, common answers), each field
+with a **Copy** button. The same values are on an application's page under "Your details", loaded only
+when that is opened. It is personal data stored as written (not masked like a CV): kept in the page's
+memory only, never in browser storage, the address or a log.
+
+- Nothing is copied without a click, and nothing is filled in or sent for the user. What was copied
+  stays in the computer's clipboard, which the app cannot clear for you.
+- `src/lib/profile.ts` lists the fields once. Its checks only let a message name the field; the API's
+  checks are the ones that count.
+- Leaving with unsaved changes asks first. "Delete my details" takes a second click.
 
 ## The account page
 

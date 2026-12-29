@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { ApplicationDraft } from "@/components/application-draft";
 import { ApplicationNotes } from "@/components/application-notes";
 import { DidYouApply, mayNotHaveApplied } from "@/components/did-you-apply";
+import { YourDetails } from "@/components/your-details";
 import { ApplyLinks } from "@/components/ui/apply-links";
 import { CompanyAvatar } from "@/components/ui/company-avatar";
 import { Pill, STATUS_TONE } from "@/components/ui/pill";
@@ -235,7 +236,8 @@ export function ApplicationView({ id }: { id: string }) {
         <Job detail={detail} onChange={update} />
         <Standing detail={detail} onChange={update} onGone={() => setState({ gone: true })} />
       </div>
-      {/* Notes and draft on the left, the history beside them on a wide screen. */}
+      {/* Notes and draft on the left, your details and the history beside them on a
+          wide screen. */}
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
         <div className="space-y-6">
           <ApplicationNotes id={id} saved={detail.notes} onSaved={update} />
@@ -248,22 +250,25 @@ export function ApplicationView({ id }: { id: string }) {
             onSaved={update}
           />
         </div>
-        <section aria-labelledby="history-heading" className={`${card} p-6`}>
-          <h2 id="history-heading" className="text-lg font-semibold">
-            History
-          </h2>
-          <ol className="mt-4 space-y-4 border-l-2 border-orange-100 pl-5 text-sm">
-            {detail.events.map((event, index) => (
-              <li key={`${index}-${event.created_at}`} className="relative">
-                <span
-                  aria-hidden="true"
-                  className="absolute top-1.5 -left-[1.6rem] size-2.5 rounded-full bg-orange-400 ring-4 ring-white"
-                />
-                {describeEvent(event)} · {eventTime(event.created_at)}
-              </li>
-            ))}
-          </ol>
-        </section>
+        <div className="space-y-6">
+          <YourDetails />
+          <section aria-labelledby="history-heading" className={`${card} p-6`}>
+            <h2 id="history-heading" className="text-lg font-semibold">
+              History
+            </h2>
+            <ol className="mt-4 space-y-4 border-l-2 border-orange-100 pl-5 text-sm">
+              {detail.events.map((event, index) => (
+                <li key={`${index}-${event.created_at}`} className="relative">
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1.5 -left-[1.6rem] size-2.5 rounded-full bg-orange-400 ring-4 ring-white"
+                  />
+                  {describeEvent(event)} · {eventTime(event.created_at)}
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
       </div>
     </div>
   );
