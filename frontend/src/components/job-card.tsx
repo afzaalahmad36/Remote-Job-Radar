@@ -5,8 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { TrackButton } from "@/components/track-button";
-import { ApplyLinks } from "@/components/ui/apply-links";
+import { JobActions } from "@/components/job-actions";
 import { CompanyAvatar } from "@/components/ui/company-avatar";
 import { Chevron, Icon } from "@/components/ui/icon";
 import { Pill, type Tone } from "@/components/ui/pill";
@@ -127,15 +126,12 @@ export function JobCard({ job, sourceName }: { job: Job; sourceName?: string }) 
       {/* mt-auto keeps the actions at the bottom when cards in a row differ in height. */}
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-5">
         {posted && <span className="text-xs text-muted">Posted {posted}</span>}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <TrackButton
-            jobId={job.id}
-            title={title}
-            applicationId={job.application_id}
-            status={job.application_status}
-          />
-          <ApplyLinks url={job.apply_url} email={job.apply_email} postUrl={job.post_url} />
-        </div>
+        <JobActions
+          job={job}
+          title={title}
+          applicationId={job.application_id}
+          status={job.application_status}
+        />
       </div>
     </article>
   );
