@@ -519,7 +519,7 @@ Details in `frontend/README.md`. No new dependency and no drag-and-drop library.
   and stacked on a phone. One request carries the board (`limit=100`, most recently changed first);
   the page says when there are more. A card moves through its "Move to" menu.
 - **View original post** on match and job cards and on an application's page (`apply-links.tsx`):
-  the job's `post_url`, checked by `safeWebLink`, left out when the apply link opens the same page.
+  the job's `post_url`, checked by `safeWebLink`, left out when the apply link opens the same page (`samePage`: `utm_` tracking is ignored).
 - **Track** on match and job cards. Items of `GET /matches` and `GET /jobs` carry
   `application_id` and `application_status` (null when not tracked), filled by the routers with one
   query per page (`application_service.tracking_for_jobs`): the scoring path must not import the

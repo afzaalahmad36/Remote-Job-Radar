@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { safeMailLink, safeWebLink } from "./links";
+import { safeMailLink, safeWebLink, samePage } from "./links";
 
 describe("safeWebLink", () => {
   it("offers web links and says where they go", () => {
@@ -35,6 +35,28 @@ describe("safeWebLink", () => {
     "https://user:pass@example.com/",
   ])("offers nothing for %j", (value) => {
     expect(safeWebLink(value)).toBeNull();
+  });
+});
+
+describe("samePage", () => {
+  const PAGE = "https://example.com/jobs/1";
+
+  it.each([
+    [PAGE, PAGE],
+    [`${PAGE}?utm_source=rss&utm_medium=feed&utm_campaign=x`, PAGE],
+    [PAGE, `${PAGE}?utm_source=rss`],
+    [`${PAGE}?id=1&utm_source=rss`, `${PAGE}?id=1`],
+  ])("%s and %s are the same", (a, b) => {
+    expect(samePage(a, b)).toBe(true);
+  });
+
+  it.each([
+    [`${PAGE}?id=1`, `${PAGE}?id=2`],
+    [`${PAGE}?id=1`, PAGE],
+    [`${PAGE}?utm_source=rss`, "https://example.com/jobs/2"],
+    ["https://example.com/jobs/1", "https://other.example/jobs/1"],
+  ])("%s and %s are not", (a, b) => {
+    expect(samePage(a, b)).toBe(false);
   });
 });
 

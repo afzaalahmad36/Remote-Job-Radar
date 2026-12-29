@@ -16,6 +16,20 @@ export function safeWebLink(value: string | null): SafeLink | null {
   return { href: url.href, label: `Apply on ${url.hostname}` };
 }
 
+/** Whether two links open the same page. Feeds add "utm_..." tracking to a link, which changes
+ * nothing about where it goes; any other difference counts, as "?id=1" may be another page. */
+export function samePage(a: string, b: string): boolean {
+  return withoutTracking(a) === withoutTracking(b);
+}
+
+function withoutTracking(href: string): string {
+  const url = new URL(href);
+  for (const name of [...url.searchParams.keys()]) {
+    if (name.startsWith("utm_")) url.searchParams.delete(name);
+  }
+  return url.href;
+}
+
 // One address and nothing else: no spaces, commas, "?", "&" or "%", any of which could add more
 // recipients, a subject or a body to the email that opens.
 const EMAIL = /^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,250}\.[A-Za-z]{2,24}$/;
