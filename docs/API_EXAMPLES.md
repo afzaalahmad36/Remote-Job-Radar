@@ -110,6 +110,37 @@ curl -s -X PUT "$BASE/preferences" \
 curl -s "$BASE/preferences" -H "Authorization: Bearer $TOKEN"
 ```
 
+## Details for job forms: `GET` / `PUT` / `DELETE /profile`
+
+What application forms keep asking for, kept so you can copy it. The app never fills in or sends a
+form. Every field is optional; `PUT` **replaces** everything, so a field you leave out is cleared.
+The values are stored **exactly as written** (not masked like a CV), are never logged, scored, used
+in a draft or sent to a model, and are deleted with the account. Do not put passwords or ID numbers
+here.
+
+```bash
+curl -s -X PUT "$BASE/profile" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{
+        "full_name": "Alex Example",
+        "email": "alex@example.com",
+        "phone": "+44 20 7946 0000",
+        "location": "Leeds, UK",
+        "linkedin_url": "linkedin.com/in/alex-example",
+        "github_url": "https://github.com/alex-example",
+        "portfolio_url": "https://alex.example.com",
+        "introduction": "I build web apps, mostly with Python.",
+        "notice_period": "One month",
+        "salary_expectation": "USD 90,000 per year",
+        "work_permit": "Citizen"
+      }'
+curl -s "$BASE/profile" -H "Authorization: Bearer $TOKEN"
+curl -s -X DELETE "$BASE/profile" -H "Authorization: Bearer $TOKEN"   # 204, also when empty
+```
+
+A link without `https://` gets it. The introduction holds 2,000 characters, a link 500, the phone 50
+and every other line 200.
+
 Levels: `intern junior mid senior lead principal`. Policies: `remote hybrid onsite`. Periods:
 `year month week day hour`. A minimum salary needs an amount, a 3-letter currency and a period
 together (`422` otherwise). The notes are personal data: emails, phone numbers and links in them

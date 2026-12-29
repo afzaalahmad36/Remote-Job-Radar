@@ -434,3 +434,12 @@ def test_old_posts_get_their_link_from_an_id_that_is_a_web_address(
     finally:
         command.upgrade(config, "head")
         clear_data(test_database_url)
+
+
+def test_the_downgrade_removes_the_details_for_job_forms(
+    config: Config, test_database_url: str
+) -> None:
+    command.downgrade(config, "c6f1d8a3e472")
+
+    tables = query(test_database_url, "SELECT tablename FROM pg_tables WHERE schemaname='public'")
+    assert "application_profiles" not in tables and "applications" in tables

@@ -14,6 +14,7 @@ from app.routers import (
     jobs,
     matches,
     preferences,
+    profile,
     sources,
     users,
 )
@@ -71,7 +72,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.rescore_rate_limiter = RateLimiter(
         settings.sync_rate_limit_attempts, settings.sync_rate_limit_window_seconds
     )
-    # Every other write of a user (sources, applications, preferences, skills): one bucket.
+    # Every other write of a user (sources, applications, preferences, skills, profile).
     app.state.write_rate_limiter = RateLimiter(
         settings.write_rate_limit_attempts, settings.write_rate_limit_window_seconds
     )
@@ -91,6 +92,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(jobs.router, prefix=API_V1_PREFIX)
     app.include_router(cv.router, prefix=API_V1_PREFIX)
     app.include_router(preferences.router, prefix=API_V1_PREFIX)
+    app.include_router(profile.router, prefix=API_V1_PREFIX)
     app.include_router(matches.router, prefix=API_V1_PREFIX)
     app.include_router(applications.router, prefix=API_V1_PREFIX)
     return app

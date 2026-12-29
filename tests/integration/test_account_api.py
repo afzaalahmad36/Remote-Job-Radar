@@ -303,10 +303,14 @@ async def test_deleting_the_account_removes_everything_the_user_owns(
         await db_client.put(
             "/api/v1/preferences", json={"seniority_levels": ["senior"]}, headers=bearer(access)
         )
+        await db_client.put(
+            "/api/v1/profile", json={"full_name": "Alex Example"}, headers=bearer(access)
+        )
     before = await rows_of_user(db_session, ann)
     # the user really has data in these tables: the check below means something
     for name in ("applications", "cvs", "job_preferences", "llm_usage", "match_status", "sources"):
         assert before[name] >= 1, name
+    assert before["application_profiles"] == 1
     assert before["refresh_tokens"] >= 1
 
     response = await delete_account(db_client, tokens["access_token"])
@@ -328,6 +332,7 @@ async def test_deleting_the_account_removes_everything_the_user_owns(
     bobs = await rows_of_user(db_session, bob)  # nobody else lost anything
     assert bobs["sources"] == 1 and bobs["cvs"] == 1 and bobs["applications"] == 1
     assert bobs["job_preferences"] == 1 and bobs["llm_usage"] == 1
+    assert bobs["application_profiles"] == 1
 
 
 async def test_a_session_and_a_sign_in_for_a_deleted_account_fail(db_client: AsyncClient) -> None:

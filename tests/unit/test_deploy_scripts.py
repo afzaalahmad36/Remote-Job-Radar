@@ -138,13 +138,14 @@ def test_a_backup_is_encrypted_as_it_is_written_and_nothing_readable_is_left(box
     assert f"-R {box.recipients.as_posix()}" in box.called("age")[0]  # to the public keys
 
 
-def test_the_cv_free_variant_leaves_out_the_rows_of_the_cv_table(box: Sandbox) -> None:
+def test_the_cv_free_variant_leaves_out_the_cv_and_the_details_for_job_forms(box: Sandbox) -> None:
     box.run("backup.sh")
     box.run("backup.sh", "--exclude-cv-data")
 
     dumps = [line for line in box.called("docker") if "pg_dump" in line]
-    assert "--exclude-table-data=cvs" not in dumps[0]
-    assert "--exclude-table-data=cvs" in dumps[1]
+    for table in ("cvs", "application_profiles"):
+        assert f"--exclude-table-data={table}" not in dumps[0]
+        assert f"--exclude-table-data={table}" in dumps[1]
     names = [p.name for p in box.backup_files()]
     assert [n.endswith("-without-cv-data.dump.age") for n in names].count(True) == 1  # named so
 
