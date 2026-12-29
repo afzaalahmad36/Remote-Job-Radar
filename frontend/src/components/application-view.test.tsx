@@ -261,6 +261,47 @@ describe("the draft", () => {
   });
 });
 
+describe("did you apply?", () => {
+  const applied = application({
+    status: "applied",
+    events: [
+      { from_status: null, to_status: "shortlisted", created_at: AT },
+      { from_status: "shortlisted", to_status: "applied", created_at: AT },
+    ],
+  });
+  const question = () => screen.queryByRole("group", { name: "Did you apply? Backend Engineer" });
+
+  it.each([
+    ["the apply email", "Email jobs@acme.example"],
+    ["the draft's mail link", "Open in mail"],
+  ])("is asked after %s, and Yes updates the page and keeps unsaved notes", async (_, link) => {
+    await open({ email_draft: "Subject: Hi\n\nBody" });
+    type("Notes", "not saved yet");
+    fetchMock
+      .mockResolvedValueOnce(json(200, application()))
+      .mockResolvedValueOnce(json(200, applied));
+
+    fireEvent.click(screen.getByRole("link", { name: link }));
+    click("Yes, I applied");
+
+    expect(await screen.findByText(/Moved from Shortlisted to Applied/)).toBeDefined();
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Status" }).value).toBe(
+      "applied",
+    );
+    expect(question()).toBeNull();
+    expect(field("Notes").value).toBe("not saved yet");
+    expect(sent(2)).toEqual({ status: "applied" });
+  });
+
+  it("is not asked once the job is applied to", async () => {
+    await open({ status: "applied" });
+
+    fireEvent.click(screen.getByRole("link", { name: "Email jobs@acme.example" }));
+
+    expect(question()).toBeNull();
+  });
+});
+
 describe("a deleted post", () => {
   const gone = {
     job: null,

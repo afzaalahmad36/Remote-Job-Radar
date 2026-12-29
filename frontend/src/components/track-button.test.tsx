@@ -1,6 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { type ComponentProps, useState } from "react";
+
+import type { Tracked } from "@/lib/applications";
+
 import { TrackButton } from "./track-button";
 
 const router = { replace: vi.fn() };
@@ -21,8 +25,14 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const show = (props: Partial<Parameters<typeof TrackButton>[0]> = {}) =>
-  render(<TrackButton jobId={JOB} title="Backend Engineer" {...props} />);
+/** Holds the state a card holds. */
+function Holder({ start }: { start: ComponentProps<typeof TrackButton>["tracked"] }) {
+  const [tracked, setTracked] = useState<Tracked | null>(start);
+  return (
+    <TrackButton jobId={JOB} title="Backend Engineer" tracked={tracked} onTracked={setTracked} />
+  );
+}
+const show = (start: Tracked | null = null) => render(<Holder start={start} />);
 
 describe("TrackButton", () => {
   it("tracks the job and then links to the application", async () => {
@@ -39,7 +49,7 @@ describe("TrackButton", () => {
   });
 
   it("shows where a tracked job stands, without a button", () => {
-    show({ applicationId: APP, status: "interview" });
+    show({ id: APP, status: "interview" });
 
     expect(screen.getByRole("link").textContent).toContain("Tracked: Interview");
     expect(screen.queryByRole("button")).toBeNull();

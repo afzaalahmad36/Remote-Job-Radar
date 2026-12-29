@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 
 import { ApplicationDraft } from "@/components/application-draft";
 import { ApplicationNotes } from "@/components/application-notes";
+import { DidYouApply, mayNotHaveApplied } from "@/components/did-you-apply";
 import { ApplyLinks } from "@/components/ui/apply-links";
 import { CompanyAvatar } from "@/components/ui/company-avatar";
 import { Pill, STATUS_TONE } from "@/components/ui/pill";
@@ -28,7 +29,13 @@ import { messageFor } from "@/lib/messages";
 
 type State = { detail: ApplicationDetail } | { problem: string } | { gone: true } | null;
 
-function Job({ detail }: { detail: ApplicationDetail }) {
+interface JobProps {
+  detail: ApplicationDetail;
+  onChange: (detail: ApplicationDetail) => void;
+}
+
+function Job({ detail, onChange }: JobProps) {
+  const [asking, setAsking] = useState(false);
   const { job, score } = detail;
   const post = postOf(detail);
   const facts = [
@@ -52,8 +59,26 @@ function Job({ detail }: { detail: ApplicationDetail }) {
         )}
         <p className="mt-4 flex flex-wrap items-center gap-2">
           <Pill tone={STATUS_TONE[detail.status]}>{STATUS_LABEL[detail.status]}</Pill>
-          <ApplyLinks url={post.applyUrl} email={post.applyEmail} postUrl={post.postUrl} />
+          <ApplyLinks
+            url={post.applyUrl}
+            email={post.applyEmail}
+            postUrl={post.postUrl}
+            onApply={() => setAsking(true)}
+          />
         </p>
+        {asking && mayNotHaveApplied(detail.status) && (
+          <div className="mt-4">
+            <DidYouApply
+              title={post.title}
+              target={{ applicationId: detail.id }}
+              onApplied={(next) => {
+                setAsking(false);
+                onChange(next);
+              }}
+              onClose={() => setAsking(false)}
+            />
+          </div>
+        )}
       </div>
     </header>
   );
@@ -207,7 +232,7 @@ export function ApplicationView({ id }: { id: string }) {
   return (
     <div className="space-y-6">
       <div className={`${card} space-y-5 p-6`}>
-        <Job detail={detail} />
+        <Job detail={detail} onChange={update} />
         <Standing detail={detail} onChange={update} onGone={() => setState({ gone: true })} />
       </div>
       {/* Notes and draft on the left, the history beside them on a wide screen. */}
@@ -216,6 +241,8 @@ export function ApplicationView({ id }: { id: string }) {
           <ApplicationNotes id={id} saved={detail.notes} onSaved={update} />
           <ApplicationDraft
             id={id}
+            title={postOf(detail).title}
+            status={detail.status}
             saved={detail.email_draft}
             applyEmail={postOf(detail).applyEmail}
             onSaved={update}

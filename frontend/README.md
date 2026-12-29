@@ -122,6 +122,11 @@ posts (`docs/API_EXAMPLES.md`, "Limits").
 ## Applications
 
 - **Track** on a match or job card starts an application; a tracked card links to it.
+- **"Did you apply?"** (`did-you-apply.tsx`) appears after an apply link or email was opened, on a card
+  and on an application's page (after "View original post" only when a post gives no other way to
+  apply). "Yes" tracks the job as Applied, or moves it there from Shortlisted (it reads the status first,
+  so a job moved further in another tab is not moved back); "Not yet" saves nothing. It is not
+  remembered: a reload forgets it. `job-actions.tsx` holds the state a card's Track button shares with it.
 - **Board** (`/applications`): a column per status, up to the 100 most recently changed. "Move to"
   changes the status; there is no drag-and-drop.
 - **One application:** notes and the email draft are saved separately, each with its own button.

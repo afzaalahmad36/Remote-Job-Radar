@@ -1,7 +1,6 @@
 // One ranked job. Everything from the post is shown as plain text (React escapes it).
+import { JobActions } from "@/components/job-actions";
 import { WhyThisScore } from "@/components/match-explanation";
-import { TrackButton } from "@/components/track-button";
-import { ApplyLinks } from "@/components/ui/apply-links";
 import { CompanyAvatar } from "@/components/ui/company-avatar";
 import { Icon } from "@/components/ui/icon";
 import { Pill } from "@/components/ui/pill";
@@ -156,15 +155,12 @@ export function MatchCard({
       {/* mt-auto keeps the actions at the bottom when cards in a row differ in height. */}
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-5">
         {posted && <span className="text-xs text-muted">Posted {posted}</span>}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <TrackButton
-            jobId={job.id}
-            title={title}
-            applicationId={match.application_id}
-            status={match.application_status}
-          />
-          <ApplyLinks url={job.apply_url} email={job.apply_email} postUrl={job.post_url} />
-        </div>
+        <JobActions
+          job={job}
+          title={title}
+          applicationId={match.application_id}
+          status={match.application_status}
+        />
       </div>
       <WhyThisScore jobId={job.id} />
     </article>

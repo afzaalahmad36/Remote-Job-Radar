@@ -7,11 +7,13 @@ import { useState } from "react";
 
 import {
   type ApplicationDetail,
+  type ApplicationStatus,
   type Draft,
   draftText,
   mailtoLink,
   MAX_DRAFT_CHARS,
 } from "@/lib/applications";
+import { DidYouApply, mayNotHaveApplied } from "@/components/did-you-apply";
 import { Icon } from "@/components/ui/icon";
 import { button, card, field } from "@/components/ui/styles";
 import { callOurApi } from "@/lib/browser-api";
@@ -21,16 +23,19 @@ import { SaveText } from "./save-text";
 
 interface Props {
   id: string;
+  title: string;
+  status: ApplicationStatus;
   saved: string | null;
   applyEmail: string | null;
   onSaved: (detail: ApplicationDetail) => void;
 }
 
-export function ApplicationDraft({ id, saved, applyEmail, onSaved }: Props) {
+export function ApplicationDraft({ id, title, status, saved, applyEmail, onSaved }: Props) {
   const router = useRouter();
   const [text, setText] = useState(saved ?? "");
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false); // "replace what is in the editor?"
+  const [opened, setOpened] = useState(false); // "Open in mail" was pressed
   const [message, setMessage] = useState("");
   const mailto = text.trim() ? mailtoLink(applyEmail, text) : null;
 
@@ -78,7 +83,7 @@ export function ApplicationDraft({ id, saved, applyEmail, onSaved }: Props) {
           Copy
         </button>
         {mailto && (
-          <a className={button.secondary} href={mailto}>
+          <a className={button.secondary} href={mailto} onClick={() => setOpened(true)}>
             <Icon name="mail" />
             Open in mail
           </a>
@@ -95,6 +100,19 @@ export function ApplicationDraft({ id, saved, applyEmail, onSaved }: Props) {
               Keep my text
             </button>
           </p>
+        </div>
+      )}
+      {opened && mayNotHaveApplied(status) && (
+        <div className="mt-3">
+          <DidYouApply
+            title={title}
+            target={{ applicationId: id }}
+            onApplied={(detail) => {
+              setOpened(false);
+              onSaved(detail);
+            }}
+            onClose={() => setOpened(false)}
+          />
         </div>
       )}
       <p role="status" className="mt-2 text-sm text-muted">

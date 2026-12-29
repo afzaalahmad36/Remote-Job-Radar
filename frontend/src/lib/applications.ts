@@ -7,6 +7,8 @@ export type ApplicationDetail = components["schemas"]["ApplicationDetailOut"];
 export type ApplicationPage = components["schemas"]["ApplicationPage"];
 export type ApplicationEvent = components["schemas"]["ApplicationEventOut"];
 export type ApplicationStatus = Application["status"];
+/** What a card needs to know about a tracked job. */
+export type Tracked = Pick<Application, "id" | "status">;
 export type Draft = components["schemas"]["DraftOut"];
 
 // The API's own limits (`app/models/application.py`).

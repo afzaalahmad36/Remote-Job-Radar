@@ -8,36 +8,34 @@ import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { Pill, STATUS_TONE } from "@/components/ui/pill";
 import { button, textLink } from "@/components/ui/styles";
-import { applicationAddress, type ApplicationStatus, STATUS_LABEL } from "@/lib/applications";
+import { applicationAddress, STATUS_LABEL, type Tracked } from "@/lib/applications";
 import { callOurApi } from "@/lib/browser-api";
 import { messageFor } from "@/lib/messages";
 
 interface Props {
   jobId: string;
   title: string; // names the button for a screen reader: a list has one per card
-  applicationId?: string | null; // set when the job is tracked already
-  status?: ApplicationStatus | null;
+  tracked: Tracked | null; // kept by the card: answering "Did you apply?" changes it too
+  onTracked: (application: Tracked) => void;
 }
 
-export function TrackButton({ jobId, title, applicationId, status }: Props) {
+export function TrackButton({ jobId, title, tracked, onTracked }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [created, setCreated] = useState<{ id: string; status: ApplicationStatus } | null>(null);
   const [elsewhere, setElsewhere] = useState(false); // tracked, but we were not told its id
   const [problem, setProblem] = useState("");
-  const known = applicationId && status ? { id: applicationId, status } : null;
-  const tracked = created ?? known;
 
   async function track() {
     setBusy(true);
     setProblem("");
-    const result = await callOurApi<{ id: string; status: ApplicationStatus }>(
-      "/api/v1/applications",
-      { method: "POST", body: JSON.stringify({ job_id: jobId }), contentType: "application/json" },
-    );
+    const result = await callOurApi<Tracked>("/api/v1/applications", {
+      method: "POST",
+      body: JSON.stringify({ job_id: jobId }),
+      contentType: "application/json",
+    });
     setBusy(false);
     if (result.kind === "signed_out") router.replace(result.signIn);
-    else if (result.kind === "ok") setCreated(result.data);
+    else if (result.kind === "ok") onTracked({ id: result.data.id, status: result.data.status });
     else if (result.code === "conflict") setElsewhere(true);
     else if (result.code === "not_found") setProblem("This job is no longer there.");
     else setProblem(messageFor(result.code, result.message)); // a limit says which and how many
