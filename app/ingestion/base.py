@@ -18,6 +18,8 @@ class RawJob:
     external_id: str  # stable id of the post within its source: the dedupe key
     raw_text: str  # plain text only, never HTML
     posted_at: datetime | None  # timezone-aware UTC, or None if the source gave no date
+    # The post's own web page, or None. Shown as a link for a person to open: never fetched by us.
+    post_url: str | None = None
 
 
 @dataclass(frozen=True)

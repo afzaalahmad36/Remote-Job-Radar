@@ -340,6 +340,7 @@ def test_the_response_models_list_every_field() -> None:
         "posted_at",
         "apply_email",
         "apply_url",
+        "post_url",
     }  # the job as a card shows it: no post text
     assert set(ApplicationOut.model_fields) == {
         "id",
@@ -363,6 +364,7 @@ def test_the_response_models_list_every_field() -> None:
         "apply_url",
         "apply_email",
         "source_name",
+        "post_url",
     }
     assert set(ApplicationEventOut.model_fields) == {"from_status", "to_status", "created_at"}
     assert set(ApplicationPage.model_fields) == {"items", "total", "limit", "offset", "counts"}

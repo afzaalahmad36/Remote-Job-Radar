@@ -22,6 +22,7 @@ class JobRead(BaseModel):
     # Plain text of the post. Never HTML, but it is untrusted content from the internet.
     raw_text: str
     posted_at: datetime | None
+    post_url: str | None  # the original post's web page, when the feed gave one
     extraction_status: ExtractionStatus
     created_at: datetime
     # Filled in by LLM extraction (Phase 3); null until then.

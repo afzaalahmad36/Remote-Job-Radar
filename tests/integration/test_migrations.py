@@ -375,3 +375,62 @@ def test_the_downgrade_removes_the_table_the_enum_and_the_column(
         "WHERE table_name = 'users' AND column_name = 'email_verified_at'",
     )
     assert columns == []
+
+
+# --- the link to the original post ----------------------------------------------------------------
+
+BEFORE_POST_URL = "a9c3e5f7b1d4"  # the revision just before jobs.post_url
+IDS_AND_LINKS = {
+    "https://example.com/jobs/1?a=b#c": "kept",
+    "HTTP://example.com": "kept",
+    "https://news.example.com/item?id=1@2": "kept",
+    "demo-01": "none",
+    "sha256:abc": "none",
+    "javascript:alert(1)//https://example.com": "none",
+    "https://bank.example@evil.example/": "none",
+    "https://example.com/a b": "none",
+    r"https://example.com\@evil.example/": "none",
+}
+
+
+def test_old_posts_get_their_link_from_an_id_that_is_a_web_address(
+    config: Config, test_database_url: str
+) -> None:
+    command.downgrade(config, BEFORE_POST_URL)
+    try:
+        execute(test_database_url, TRACKED_JOB)
+        # `\\:` is how SQLAlchemy's text() writes a colon that does not start a parameter.
+        values = ", ".join(f"('{external_id}')" for external_id in IDS_AND_LINKS)
+        execute(
+            test_database_url,
+            "INSERT INTO jobs (id, source_id, external_id, raw_text) "
+            "SELECT gen_random_uuid(), s.id, v.id, 'x' "
+            f"FROM sources s, (VALUES {values}) AS v(id)".replace(":", r"\:"),
+        )
+        execute(
+            test_database_url,
+            r"UPDATE jobs SET external_id = 'https\://example.com/tracked' "
+            "WHERE external_id = 'post-1'",
+        )
+
+        command.upgrade(config, "head")
+
+        rows = query(
+            test_database_url,
+            "SELECT external_id || ' ' || CASE WHEN post_url IS NULL THEN 'none' "
+            "WHEN post_url = external_id THEN 'kept' ELSE 'wrong' END FROM jobs "
+            "WHERE title IS NULL",
+        )
+        assert sorted(rows) == sorted(f"{key} {value}" for key, value in IDS_AND_LINKS.items())
+        copies = query(
+            test_database_url,
+            "SELECT job_post_url || ' ' || (updated_at = '2026-01-01T00:00:00Z') FROM applications",
+        )
+        assert copies == ["https://example.com/tracked true"]
+
+        command.downgrade(config, BEFORE_POST_URL)
+        assert query(test_database_url, "SELECT count(*) FROM jobs") == ["10"]
+        assert query(test_database_url, "SELECT count(*) FROM applications") == ["1"]
+    finally:
+        command.upgrade(config, "head")
+        clear_data(test_database_url)

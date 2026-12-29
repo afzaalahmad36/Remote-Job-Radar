@@ -52,6 +52,7 @@ class MatchJobOut(BaseModel):
     posted_at: datetime | None
     apply_email: str | None
     apply_url: str | None
+    post_url: str | None  # the original post's web page, when the feed gave one
 
 
 class MatchOut(BaseModel):

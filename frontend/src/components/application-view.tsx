@@ -46,13 +46,13 @@ function Job({ detail }: { detail: ApplicationDetail }) {
         <p className="mt-1 break-words text-muted">{facts.join(" · ")}</p>
         {post.deleted && (
           <p className="mt-3 rounded-xl bg-sand px-4 py-3 text-sm break-words">
-            {post.deleted}. This is what your application kept: the title, company and apply
-            contact.
+            {post.deleted}. This is what your application kept: the title, company, apply
+            contact and link to the original post.
           </p>
         )}
         <p className="mt-4 flex flex-wrap items-center gap-2">
           <Pill tone={STATUS_TONE[detail.status]}>{STATUS_LABEL[detail.status]}</Pill>
-          <ApplyLinks url={post.applyUrl} email={post.applyEmail} />
+          <ApplyLinks url={post.applyUrl} email={post.applyEmail} postUrl={post.postUrl} />
         </p>
       </div>
     </header>

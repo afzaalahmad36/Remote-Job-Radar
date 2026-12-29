@@ -35,6 +35,7 @@ const job = (changes: Partial<Job> = {}): Job => ({
   remote_policy: "remote",
   apply_email: null,
   apply_url: "https://example.com/apply",
+  post_url: "https://news.example.com/item?id=1",
   ...changes,
 });
 
@@ -79,7 +80,10 @@ describe("JobList", () => {
       expect(card.getByText(fact)).toBeDefined();
     }
     expect(card.getByText("Details extracted")).toBeDefined();
-    expect(card.getByRole("link").getAttribute("href")).toBe("https://example.com/apply");
+    expect(card.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "https://example.com/apply",
+      "https://news.example.com/item?id=1",
+    ]);
     expect(card.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
@@ -103,6 +107,7 @@ describe("JobList", () => {
         seniority: "wizard",
         remote_policy: null,
         apply_url: "javascript:alert(1)",
+            post_url: "javascript:alert(2)",
       }),
     ]);
 
@@ -110,7 +115,7 @@ describe("JobList", () => {
 
     expect(await screen.findByText("Untitled post")).toBeDefined();
     expect(document.body.textContent).toContain("wizard");
-    expect(screen.queryByRole("link", { name: /Apply/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Apply|original post/ })).toBeNull();
   });
 
   it.each([

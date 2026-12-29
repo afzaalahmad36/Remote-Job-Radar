@@ -1,4 +1,5 @@
-// How to apply: the post's link as the main button, its email beside it. Only links that passed
+// How to apply: the post's apply link as the main button, its email beside it, then the original
+// post (left out when the apply link already goes there). Only links that passed
 // `safeWebLink` / `safeMailLink` are shown, and each opens in a new tab without a referrer.
 import { safeMailLink, safeWebLink } from "@/lib/matches/links";
 
@@ -7,9 +8,16 @@ import { button } from "./styles";
 
 const OPEN = { target: "_blank", rel: "noopener noreferrer" } as const;
 
-export function ApplyLinks({ url, email }: { url: string | null; email: string | null }) {
+interface Props {
+  url: string | null;
+  email: string | null;
+  postUrl: string | null;
+}
+
+export function ApplyLinks({ url, email, postUrl }: Props) {
   const web = safeWebLink(url);
   const mail = safeMailLink(email);
+  const post = safeWebLink(postUrl);
   return (
     <>
       {web && (
@@ -36,6 +44,18 @@ export function ApplyLinks({ url, email }: { url: string | null; email: string |
             {mail.label}
           </a>
         ))}
+      {post && post.href !== web?.href && (
+        // The tooltip says where it goes.
+        <a
+          href={post.href}
+          {...OPEN}
+          title={new URL(post.href).hostname}
+          className={button.secondary}
+        >
+          View original post
+          <Icon name="arrowUpRight" />
+        </a>
+      )}
     </>
   );
 }

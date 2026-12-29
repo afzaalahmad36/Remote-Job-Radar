@@ -139,6 +139,7 @@ describe("postOf", () => {
     title: "Old title",
     company: "Old Co",
     apply_url: null,
+    post_url: "https://example.com/post",
     apply_email: "old@example.com",
     source_name: "Invented feed",
   };
@@ -156,6 +157,7 @@ describe("postOf", () => {
       title: "Old title",
       company: "Old Co",
       applyEmail: "old@example.com",
+      postUrl: "https://example.com/post",
       deleted: "Post deleted, from Invented feed",
     });
   });
