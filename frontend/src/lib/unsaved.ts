@@ -8,7 +8,7 @@
 // no supported way to stop them, and being sent to sign-in when the session has ended.
 import { useEffect } from "react";
 
-export const LEAVE_QUESTION = "Your notes or draft are not saved. Leave and lose the changes?";
+export const LEAVE_QUESTION = "You have changes that are not saved. Leave and lose them?";
 
 const unsaved = new Set<symbol>(); // one entry per editor that holds unsaved text
 

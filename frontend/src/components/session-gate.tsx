@@ -26,6 +26,7 @@ const PAGES: { href: string; label: string; icon: IconName }[] = [
   { href: "/applications", label: "Applications", icon: "columns" },
   { href: "/sources", label: "Sources", icon: "feed" },
   { href: "/cv", label: "CV", icon: "file" },
+  { href: "/details", label: "My details", icon: "user" },
   { href: "/preferences", label: "Preferences", icon: "sliders" },
 ];
 
@@ -49,7 +50,7 @@ function MainNav() {
             key={href}
             href={href}
             aria-current={current ? "page" : undefined}
-            className={`flex min-h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-sm font-medium transition-colors ${
+            className={`flex min-h-9 shrink-0 items-center gap-2 rounded-full px-2.5 text-sm font-medium transition-colors ${
               current ? "bg-orange-100 text-orange-900" : "text-muted hover:bg-sand hover:text-ink"
             }`}
           >
@@ -136,7 +137,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   return (
     <>
       <header className="sticky top-0 z-20 border-b border-line bg-canvas/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
           <Brand />
           <MainNav />
           <div className="ml-auto flex min-w-0 items-center gap-2">
@@ -153,7 +154,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
               </span>
               {/* Said first, and only to screen readers: the link's name must contain what is shown. */}
               <span className="sr-only">Account: </span>
-              <span className="min-w-0 max-w-56 truncate text-sm text-muted" title={state.user.email}>
+              <span className="min-w-0 max-w-36 truncate text-sm text-muted" title={state.user.email}>
                 {state.user.email}
               </span>
             </Link>
