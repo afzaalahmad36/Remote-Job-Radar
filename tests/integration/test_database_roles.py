@@ -271,9 +271,13 @@ async def test_the_api_works_end_to_end_as_the_application_role(
         preferences = await client.put(
             "/api/v1/preferences", json={"seniority_levels": ["senior"]}, headers=headers
         )
+        profile = await client.put(
+            "/api/v1/profile", json={"full_name": "Alex Example"}, headers=headers
+        )
         matches = await client.get("/api/v1/matches", headers=headers)
         deleted = await client.delete("/api/v1/cv", headers=headers)
-    assert [r.status_code for r in (me, cv, skills, preferences, matches, deleted)] == [
+    assert [r.status_code for r in (me, cv, skills, preferences, profile, matches, deleted)] == [
+        200,
         200,
         200,
         200,

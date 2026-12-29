@@ -3,7 +3,8 @@
 # docker-compose.prod.yml, by cron (docs/PRODUCTION_SERVER.md, "Backups").
 #
 #   deploy/backup.sh                     the whole database
-#   deploy/backup.sh --exclude-cv-data   everything except the rows of the `cvs` table (the CV text)
+#   deploy/backup.sh --exclude-cv-data   everything except the rows of `cvs` (the CV text) and
+#                                        `application_profiles` (name, phone, links for job forms)
 #
 # The dump is encrypted AS IT IS WRITTEN with age (https://age-encryption.org) to the PUBLIC keys in
 # BACKUP_RECIPIENTS, so no unencrypted copy is ever on the server's disk. The matching PRIVATE key
@@ -34,7 +35,8 @@ suffix=""
 case "${1:-}" in
   "") ;;
   --exclude-cv-data)
-    dump_args+=(--exclude-table-data=cvs) # the table stays (empty), so a restore has the same schema
+    # The tables stay (empty), so a restore has the same schema.
+    dump_args+=(--exclude-table-data=cvs --exclude-table-data=application_profiles)
     suffix="-without-cv-data"
     ;;
   *)

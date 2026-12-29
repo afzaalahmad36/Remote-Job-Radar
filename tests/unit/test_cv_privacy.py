@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from app.models import Cv, CvFormat, JobPreferences
+from app.models import ApplicationProfile, Cv, CvFormat, JobPreferences
 
 APP = Path(__file__).resolve().parent.parent.parent / "app"
 
@@ -78,10 +78,13 @@ def cv_files() -> list[Path]:
     return sorted((APP / "cv").glob("*.py")) + [
         APP / "services" / "cv_service.py",
         APP / "services" / "preferences_service.py",
+        APP / "services" / "profile_service.py",
         APP / "models" / "cv.py",
         APP / "models" / "preferences.py",
+        APP / "models" / "application_profile.py",
         APP / "schemas" / "cv.py",
         APP / "schemas" / "preferences.py",
+        APP / "schemas" / "profile.py",
     ]
 
 
@@ -90,7 +93,7 @@ def test_cv_code_does_not_reach_an_llm_or_the_network_even_indirectly(path: Path
     assert forbidden_imports(APP, path, follow=True) == []
 
 
-@pytest.mark.parametrize("router", ["cv.py", "preferences.py"])
+@pytest.mark.parametrize("router", ["cv.py", "preferences.py", "profile.py"])
 def test_the_personal_data_routers_import_no_llm_or_network_module_directly(router: str) -> None:
     # A router imports api_deps, which legitimately reaches the task queue, so only its own
     # imports are checked; everything it calls for this work is covered by the test above.
@@ -138,3 +141,47 @@ def test_a_preferences_object_never_shows_the_notes_when_printed() -> None:
 
     for rendered in (repr(preferences), str(preferences), f"{[preferences]}"):
         assert "CANARY-NOTES-17" not in rendered
+
+
+def test_a_profile_object_never_shows_the_details_when_printed() -> None:
+    profile = ApplicationProfile(
+        id=uuid.uuid4(), user_id=uuid.uuid4(), full_name="CANARY-NAME-23", phone="CANARY-PHONE-23"
+    )
+
+    for rendered in (repr(profile), str(profile), f"{[profile]}"):
+        assert "CANARY" not in rendered
+
+
+# --- the details for job forms: one reader, no logging --------------------------------------------
+
+
+def test_only_the_profile_service_reads_the_details_for_job_forms() -> None:
+    """So no prompt, score, draft, task or log can use them without this list being changed."""
+    names = {"ApplicationProfile", "profile_service", "application_profiles"}
+    users = {
+        str(path.relative_to(APP).as_posix())
+        for path in APP.rglob("*.py")
+        if any(name in path.read_text(encoding="utf-8") for name in names)
+    }
+
+    assert users == {
+        "models/__init__.py",
+        "models/application_profile.py",
+        "routers/profile.py",
+        "services/profile_service.py",
+    }
+
+
+@pytest.mark.parametrize(
+    "path", ["routers/profile.py", "schemas/profile.py", "services/profile_service.py"]
+)
+def test_the_profile_code_never_logs_or_prints(path: str) -> None:
+    tree = ast.parse((APP / path).read_text(encoding="utf-8"))
+    called = {
+        node.func.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+
+    assert "logging" not in _imports(APP / path)
+    assert "print" not in called

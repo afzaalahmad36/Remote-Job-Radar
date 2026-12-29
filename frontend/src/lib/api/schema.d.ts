@@ -505,6 +505,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Profile
+         * @description Your saved details for job forms, or empty ones (`updated_at` is null) before you save.
+         */
+        get: operations["get_profile_api_v1_profile_get"];
+        /**
+         * Put Profile
+         * @description Save your details. The body replaces what was stored: a field left out is cleared. A link
+         *     without `https://` gets it.
+         */
+        put: operations["put_profile_api_v1_profile_put"];
+        post?: never;
+        /**
+         * Delete Profile
+         * @description Delete your details (204, also when there were none).
+         */
+        delete: operations["delete_profile_api_v1_profile_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sources": {
         parameters: {
             query?: never;
@@ -1141,6 +1170,65 @@ export interface components {
             salary_period?: components["schemas"]["SalaryPeriod"] | null;
             /** Seniority Levels */
             seniority_levels?: components["schemas"]["Seniority"][];
+        };
+        /**
+         * ProfileRead
+         * @description The caller's saved details; every field is null before the first save.
+         */
+        ProfileRead: {
+            /** Email */
+            email?: string | null;
+            /** Full Name */
+            full_name?: string | null;
+            /** Github Url */
+            github_url?: string | null;
+            /** Introduction */
+            introduction?: string | null;
+            /** Linkedin Url */
+            linkedin_url?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Notice Period */
+            notice_period?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Portfolio Url */
+            portfolio_url?: string | null;
+            /** Salary Expectation */
+            salary_expectation?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Work Permit */
+            work_permit?: string | null;
+        };
+        /**
+         * ProfileWrite
+         * @description All the details as one document: saving replaces what was stored, and a field left out,
+         *     null or blank is cleared.
+         */
+        ProfileWrite: {
+            /** Email */
+            email?: string | null;
+            /** Full Name */
+            full_name?: string | null;
+            /** Github Url */
+            github_url?: string | null;
+            /** Introduction */
+            introduction?: string | null;
+            /** Linkedin Url */
+            linkedin_url?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Notice Period */
+            notice_period?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Portfolio Url */
+            portfolio_url?: string | null;
+            /** Salary Expectation */
+            salary_expectation?: string | null;
+            /** Work Permit */
+            work_permit?: string | null;
         };
         /** ReadinessChecksOut */
         ReadinessChecksOut: {
@@ -2245,6 +2333,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    get_profile_api_v1_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileRead"];
+                };
+            };
+        };
+    };
+    put_profile_api_v1_profile_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_profile_api_v1_profile_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

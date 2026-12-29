@@ -172,9 +172,10 @@ Settings of the script (environment): `BACKUP_RECIPIENTS`, `BACKUP_DIR` (default
 ### The option without CV data: use it on any public instance
 
 `deploy/backup.sh --exclude-cv-data` dumps the whole database **except the rows of the `cvs`
-table** (the table itself is kept, empty). A backup then never holds a CV's text, the skills list
-or the CV's embedding. **Recommended for every instance other people can sign up to or be given an
-account on.** What it costs: after a restore, every user has to upload their CV again, and their
+and `application_profiles` tables** (the tables themselves are kept, empty). A backup then never
+holds a CV's text, the skills list, the CV's embedding, or the name, phone and links a user saved for
+job forms. **Recommended for every instance other people can sign up to or be given an
+account on.** What it costs: after a restore, every user has to upload their CV and enter their details for job forms again, and their
 stored match scores stay until the next scoring run removes them. What it does **not** remove:
 account emails and password hashes, preference notes, application notes and drafts, and the jobs.
 If those matter as much, the dump has to be cut further; this script does not do that.
@@ -312,8 +313,8 @@ Three roles, so that a bug or a break-in in the application cannot become contro
 
 3. `prod up -d`. `migrate` runs the migrations again; if the dump is older than the code, that
    brings the schema forward.
-4. Sign in and look. With a dump made with `--exclude-cv-data`, every user's CV is gone and has to
-   be uploaded again.
+4. Sign in and look. With a dump made with `--exclude-cv-data`, every user's CV and details for job
+   forms are gone and have to be entered again.
 
 **Tried:** the `restore.sh` path, with a real age key, against a throwaway database (see "What
 was and was not tried"). **Not tried:** the whole-server recovery above.

@@ -41,7 +41,8 @@ requirement (this file grows with the project). Items that are already automatic
 ### Backups
 
 - [ ] **A backup is personal data.** It holds the CV text (`cvs`), the preference notes
-      (`job_preferences.notes`), the application notes and email drafts (`applications.notes`,
+      (`job_preferences.notes`), the details for job forms (`application_profiles`: name, email,
+      phone, links, stored as written), the application notes and email drafts (`applications.notes`,
       `applications.email_draft`, which are not masked and can name other people), the copy each
       application keeps of its job (`applications.job_apply_email` is a third party's email
       address, and stays after the job and its feed are deleted), account emails and password

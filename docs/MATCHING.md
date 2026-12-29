@@ -788,7 +788,8 @@ Applies only if the owner chooses to include their own CV. Nothing in section 10
   repository's tooling never reads `.env`). `worker-embed` has no route to the internet.
 - Emails, phone numbers and links are masked; names are not.
 - A `pg_dump` of the development database contains the `cvs` table: back up outside the repository and
-  use `--exclude-table-data=cvs` while the real CV is stored.
+  use `--exclude-table-data=cvs` while the real CV is stored (and
+  `--exclude-table-data=application_profiles` once details for job forms are saved).
 - Afterwards: `DELETE /api/v1/cv`, check with a count query that no `cvs` row and no `job_matches` row
   remains for that account, delete the file, and clear the shell history of the upload line.
 - Labels, answer key and run records hold item numbers, job ids and counts only.
