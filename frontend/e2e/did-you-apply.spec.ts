@@ -93,3 +93,53 @@ for (const width of [1280, 375]) {
     expect(saved).toEqual([{ job_id: JOB, status: "applied" }]);
   });
 }
+
+for (const width of [1280, 375]) {
+  test(`an unanswered question waits on the Applications page (${width}px wide)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    const saved = await openJobs(page);
+    const counts = { shortlisted: 0, applied: 0, replied: 0, interview: 0, offer: 0, rejected: 0 };
+    await page.route("**/api/v1/applications?*", (route) =>
+      route.fulfill({ json: { items: [], total: 0, limit: 100, offset: 0, counts } }),
+    );
+    const list = page.getByRole("region", { name: /^Did you apply to these/ });
+    const open = async () => {
+      await page.goto(`${WEB}/jobs`);
+      const apply = page.getByRole("link", { name: "Apply on jobs.example.com" });
+      const [employer] = await Promise.all([page.waitForEvent("popup"), apply.click()]);
+      await employer.close();
+      await expect(page.getByRole("group", { name: /^Did you apply/ })).toBeVisible();
+      await page.goto(`${WEB}/applications`); // a full page load: only the browser's list is left
+    };
+
+    await open();
+    await expect(list).toContainText("Backend Engineer");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/unanswered-${width}.png` });
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(sideways).toBe(0);
+
+    await list.getByRole("button", { name: "Not yet" }).click();
+    await expect(list).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByText("You are not tracking any job yet")).toBeVisible();
+    await expect(list).toHaveCount(0);
+
+    await open();
+    await list.getByRole("button", { name: "Yes, I applied" }).click();
+    await expect(list).toHaveCount(0);
+    expect(saved).toEqual([{ job_id: JOB, status: "applied" }]);
+
+    // Signing out leaves nothing behind.
+    await open();
+    await expect(list).toBeVisible();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.waitForURL("**/login");
+    expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  });
+}

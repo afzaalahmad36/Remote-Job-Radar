@@ -36,7 +36,7 @@ export function JobActions({ job, title, applicationId, status }: Props) {
       {asking && mayNotHaveApplied(tracked?.status) && (
         <DidYouApply
           title={title}
-          target={tracked ? { applicationId: tracked.id } : { jobId: job.id }}
+          target={tracked ? { applicationId: tracked.id, jobId: job.id } : { jobId: job.id }}
           onApplied={(detail) => {
             setChanged({ id: detail.id, status: detail.status });
             setAsking(false);

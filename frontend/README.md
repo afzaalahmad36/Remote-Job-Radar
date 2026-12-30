@@ -125,8 +125,14 @@ posts (`docs/API_EXAMPLES.md`, "Limits").
 - **"Did you apply?"** (`did-you-apply.tsx`) appears after an apply link or email was opened, on a card
   and on an application's page (after "View original post" only when a post gives no other way to
   apply). "Yes" tracks the job as Applied, or moves it there from Shortlisted (it reads the status first,
-  so a job moved further in another tab is not moved back); "Not yet" saves nothing. It is not
-  remembered: a reload forgets it. `job-actions.tsx` holds the state a card's Track button shares with it.
+  so a job moved further in another tab is not moved back); "Not yet" saves nothing.
+  `job-actions.tsx` holds the state a card's Track button shares with it.
+- **Unanswered questions** (`unanswered-clicks.tsx`, `src/lib/apply-clicks.ts`): until you press "Yes" or
+  "Not yet", the question is remembered in this browser (`localStorage`) and asked again above the board,
+  under "Did you apply to these?". Kept: the job's id, its title and the time, for the newest 20. Signing
+  out, deleting the account or signing in as someone else empties the list; a session that merely
+  expires leaves it until the next sign-in. It is not shared with your other browsers. This file is the
+  only one allowed to use browser storage (an ESLint rule).
 - **Board** (`/applications`): a column per status, up to the 100 most recently changed. "Move to"
   changes the status; there is no drag-and-drop.
 - **Reminders:** moving a job to Applied makes the API set a follow-up date a week later; any other move

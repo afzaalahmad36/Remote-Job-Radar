@@ -7,6 +7,11 @@ import { useCallback, useEffect, useState } from "react";
 
 import { ApplicationCard } from "@/components/application-card";
 import { FollowUps } from "@/components/follow-ups";
+import {
+  type Unanswered,
+  UnansweredClicks,
+  unansweredClicks,
+} from "@/components/unanswered-clicks";
 import { STATUS_TONE } from "@/components/ui/pill";
 import { CardSkeletons, EmptyBox, LoadProblem } from "@/components/ui/states";
 import { textLink } from "@/components/ui/styles";
@@ -21,7 +26,8 @@ import {
 import { callOurApi } from "@/lib/browser-api";
 import { messageFor } from "@/lib/messages";
 
-type State = { page: ApplicationPage } | { problem: string } | null; // null: still loading
+type Loaded = { page: ApplicationPage; clicks: Unanswered[] };
+type State = Loaded | { problem: string } | null; // null: still loading
 
 // The dot before each column's name, in its status colour.
 const DOT = {
@@ -49,8 +55,9 @@ export function ApplicationsBoard() {
       .then((result) => {
         if (controller.signal.aborted) return;
         if (result.kind === "signed_out") router.replace(result.signIn);
-        else if (result.kind === "ok") setState({ page: result.data });
-        else setState({ problem: messageFor(result.code) });
+        else if (result.kind === "ok") {
+          setState({ page: result.data, clicks: unansweredClicks(result.data.items) });
+        } else setState({ problem: messageFor(result.code) });
       })
       .catch(() => undefined); // only an abort throws
     return () => controller.abort();
@@ -69,18 +76,41 @@ export function ApplicationsBoard() {
     );
   }
 
-  const { page } = state;
+  const { page, clicks } = state;
+  const above = (
+    <>
+      {/* Said aloud by screen readers: a moved card leaves its column, a reminder its list. */}
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+      <UnansweredClicks
+        clicks={clicks}
+        onApplied={(text) => {
+          setAnnouncement(text);
+          setState({ page, clicks: unansweredClicks(page.items) });
+          reload();
+        }}
+        onNotYet={(text) => {
+          setAnnouncement(text);
+          setState({ page, clicks: unansweredClicks(page.items) });
+        }}
+      />
+    </>
+  );
   if (page.total === 0) {
     return (
-      <EmptyBox icon="columns">
-        <p>
-          You are not tracking any job yet. Start from{" "}
-          <Link className={textLink} href="/">
-            your matches
-          </Link>
-          .
-        </p>
-      </EmptyBox>
+      <>
+        {above}
+        <EmptyBox icon="columns">
+          <p>
+            You are not tracking any job yet. Start from{" "}
+            <Link className={textLink} href="/">
+              your matches
+            </Link>
+            .
+          </p>
+        </EmptyBox>
+      </>
     );
   }
 
@@ -88,10 +118,7 @@ export function ApplicationsBoard() {
   const note = truncationNote(page.items.length, page.total);
   return (
     <>
-      {/* Said aloud by screen readers: a moved card leaves its column, a reminder its list. */}
-      <p role="status" className="sr-only">
-        {announcement}
-      </p>
+      {above}
       <FollowUps
         version={attempt}
         onChanged={(text) => {

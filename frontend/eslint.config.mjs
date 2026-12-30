@@ -7,9 +7,14 @@ import nextTypescript from "eslint-config-next/typescript";
 const STORAGE = "Browser storage is not used: CV text and tokens must never be kept there.";
 const STORES = ["localStorage", "sessionStorage", "indexedDB"];
 
+const bannedGlobals = (stores) => [
+  "error",
+  ...stores.map((name) => ({ name, message: STORAGE })),
+];
+
 const privacyRules = {
   "no-console": "error",
-  "no-restricted-globals": ["error", ...STORES.map((name) => ({ name, message: STORAGE }))],
+  "no-restricted-globals": bannedGlobals(STORES),
   "no-restricted-properties": [
     "error",
     ...["window", "globalThis"].flatMap((object) =>
@@ -23,6 +28,13 @@ export default defineConfig([
   ...nextVitals,
   ...nextTypescript,
   { rules: privacyRules },
+  {
+    // The one exception: which apply links were opened (a job's id, title and the time).
+    files: ["src/lib/apply-clicks.ts", "src/lib/apply-clicks.test.ts", "e2e/did-you-apply.spec.ts"],
+    rules: {
+      "no-restricted-globals": bannedGlobals(STORES.filter((name) => name !== "localStorage")),
+    },
+  },
   {
     // Components run in the browser: server code (tokens, cookies) must not be pulled into them.
     files: ["src/components/**"],

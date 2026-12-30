@@ -72,7 +72,7 @@ function Job({ detail, onChange }: JobProps) {
           <div className="mt-4">
             <DidYouApply
               title={post.title}
-              target={{ applicationId: detail.id }}
+              target={{ applicationId: detail.id, jobId: job?.id ?? null }}
               onApplied={(next) => {
                 setAsking(false);
                 onChange(next);
@@ -250,6 +250,7 @@ export function ApplicationView({ id }: { id: string }) {
           <ApplicationNotes id={id} saved={detail.notes} onSaved={update} />
           <ApplicationDraft
             id={id}
+            jobId={detail.job?.id ?? null}
             title={postOf(detail).title}
             status={detail.status}
             saved={detail.email_draft}

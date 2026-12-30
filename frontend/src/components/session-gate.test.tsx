@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { applyClicks, claimApplyClicks, rememberApplyClick } from "@/lib/apply-clicks";
 import { useLeaveWarning } from "@/lib/unsaved";
 
 import { SessionGate } from "./session-gate";
@@ -11,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => 
 
 const fetchMock = vi.fn<typeof fetch>();
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
-const signedIn = () => json(200, { email: "a@example.com" });
+const signedIn = () => json(200, { id: "user-1", email: "a@example.com" });
 
 beforeEach(() => {
   where.path = "/";
@@ -122,6 +123,44 @@ describe("SessionGate", () => {
 
     expect((await screen.findByRole("alert")).textContent).toContain("did not work");
     expect(router.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("the remembered apply clicks", () => {
+  const remember = (owner: string) => {
+    claimApplyClicks(owner);
+    rememberApplyClick({ kind: "job", id: "job-1", title: "Backend Engineer" });
+  };
+
+  it("are kept for the same account and dropped for another one", async () => {
+    remember("user-1");
+    fetchMock.mockImplementation(() => Promise.resolve(signedIn()));
+    open();
+    await screen.findByText("private page");
+    expect(applyClicks()).toHaveLength(1);
+    cleanup();
+
+    remember("user-2");
+    open();
+    await screen.findByText("private page");
+    expect(applyClicks()).toEqual([]);
+  });
+
+  it.each([
+    [204, 0],
+    [500, 1], // still signed in
+  ])("after a sign-out answered with %i, %i are left", async (status, left) => {
+    remember("user-1");
+    fetchMock
+      .mockResolvedValueOnce(signedIn())
+      .mockResolvedValueOnce(status === 204 ? new Response(null, { status }) : json(status, {}));
+    open();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+
+    if (left) await screen.findByRole("alert");
+    else await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
+    expect(applyClicks()).toHaveLength(left);
   });
 });
 

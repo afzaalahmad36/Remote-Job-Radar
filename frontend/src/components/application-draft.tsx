@@ -23,6 +23,7 @@ import { SaveText } from "./save-text";
 
 interface Props {
   id: string;
+  jobId: string | null; // null once the post was deleted
   title: string;
   status: ApplicationStatus;
   saved: string | null;
@@ -30,7 +31,15 @@ interface Props {
   onSaved: (detail: ApplicationDetail) => void;
 }
 
-export function ApplicationDraft({ id, title, status, saved, applyEmail, onSaved }: Props) {
+export function ApplicationDraft({
+  id,
+  jobId,
+  title,
+  status,
+  saved,
+  applyEmail,
+  onSaved,
+}: Props) {
   const router = useRouter();
   const [text, setText] = useState(saved ?? "");
   const [busy, setBusy] = useState(false);
@@ -107,7 +116,7 @@ export function ApplicationDraft({ id, title, status, saved, applyEmail, onSaved
         <div className="mt-3">
           <DidYouApply
             title={title}
-            target={{ applicationId: id }}
+            target={{ applicationId: id, jobId }}
             onApplied={(detail) => {
               setOpened(false);
               onSaved(detail);

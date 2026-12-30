@@ -535,7 +535,10 @@ Details in `frontend/README.md`. No new dependency and no drag-and-drop library.
   the job's `post_url`, checked by `safeWebLink`, left out when the apply link opens the same page (`samePage`: `utm_` tracking is ignored).
 - **"Did you apply?"** (`did-you-apply.tsx`, `job-actions.tsx`): asked after an apply link or email was
   opened, for a job that is untracked or shortlisted. Only "Yes" saves (status `applied`, through the
-  existing `POST` / `PATCH /applications`); nothing is remembered across a reload.
+  existing `POST` / `PATCH /applications`). An unanswered question is remembered in the browser
+  (`lib/apply-clicks.ts`: job id, title, time; newest 20; `localStorage`, the only file ESLint allows it in;
+  emptied at sign-out, account deletion and when another account signs in) and asked again above the
+  board (`unanswered-clicks.tsx`). The API never sees the list.
 - **Track** on match and job cards. Items of `GET /matches` and `GET /jobs` carry
   `application_id` and `application_status` (null when not tracked), filled by the routers with one
   query per page (`application_service.tracking_for_jobs`): the scoring path must not import the
