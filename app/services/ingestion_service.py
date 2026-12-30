@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.quotas import DEFAULT_QUOTAS, Quotas
 from app.ingestion.base import FetchError, RawJob, SourceFetcher
+from app.ingestion.company_board import CompanyBoardFetcher
 from app.ingestion.rss import RssFetcher
 from app.ingestion.text import MAX_TEXT_CHARS
 from app.models import ExtractionStatus, Job, Source, SourceType
@@ -38,7 +39,10 @@ class IngestionSummary:
 
 def default_fetchers() -> dict[SourceType, SourceFetcher]:
     """One fetcher per supported source type. Telegram is added here in a later step."""
-    return {SourceType.RSS: RssFetcher()}
+    return {
+        SourceType.RSS: RssFetcher(),
+        SourceType.COMPANY_BOARD: CompanyBoardFetcher(),
+    }
 
 
 async def ingest_source(

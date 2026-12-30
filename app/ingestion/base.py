@@ -33,7 +33,7 @@ class FetchResult:
 
 
 class SourceFetcher(Protocol):
-    """What every kind of source (RSS now, Telegram later) implements.
+    """What every kind of source (RSS, company boards, Telegram later) implements.
 
     `fetch` returns the source's posts or raises FetchError. It must not touch the database:
     storing the posts is the ingestion service's job, the same for every source type.

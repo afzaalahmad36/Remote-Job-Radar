@@ -347,7 +347,7 @@ async def test_an_undecodable_response_is_reported(
 async def test_a_response_that_takes_too_long_overall_is_cut_off(
     fetcher: RssFetcher, feed_server: FakeFeedServer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("app.ingestion.rss.OVERALL_DEADLINE_SECONDS", 0.05)
+    monkeypatch.setattr("app.ingestion.download.OVERALL_DEADLINE_SECONDS", 0.05)
 
     async def slow(request: httpx.Request) -> httpx.Response:
         await asyncio.sleep(5)  # each read stays under its own timeout, but the total does not

@@ -8,11 +8,10 @@ from app.ingestion.base import FetchError
 from app.ingestion.rss import (
     MAX_ENTRIES,
     MAX_EXTERNAL_ID_LENGTH,
-    MAX_POST_URL_LENGTH,
     _posted_at,
     parse_feed,
 )
-from app.ingestion.text import MAX_TEXT_CHARS
+from app.ingestion.text import MAX_POST_URL_LENGTH, MAX_TEXT_CHARS
 from tests.fakes import feed_bytes
 
 

@@ -12,6 +12,7 @@ from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, pg_enum
 class SourceType(enum.StrEnum):
     TELEGRAM = "telegram"
     RSS = "rss"
+    COMPANY_BOARD = "company_board"  # a company's jobs on Greenhouse, Lever or Ashby
 
 
 class Source(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -27,7 +28,7 @@ class Source(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     config: Mapped[dict[str, Any]] = mapped_column(default=dict, server_default="{}")
     is_active: Mapped[bool] = mapped_column(server_default=true())
     last_synced_at: Mapped[datetime | None] = mapped_column(default=None)
-    # Conditional GET validators the feed server sent last time (see ingestion/rss.py).
+    # Conditional GET validators the feed server sent last time (see ingestion/download.py).
     etag: Mapped[str | None] = mapped_column(String(255), default=None)
     last_modified: Mapped[str | None] = mapped_column(String(100), default=None)
     # Short, sanitized reason the last sync failed; NULL after a successful one.

@@ -149,7 +149,7 @@ async def test_every_foreign_key_is_covered_by_an_index(db_session: AsyncSession
 
 
 def test_enum_values() -> None:
-    assert [m.value for m in SourceType] == ["telegram", "rss"]
+    assert [m.value for m in SourceType] == ["telegram", "rss", "company_board"]
     assert [m.value for m in RemotePolicy] == ["remote", "hybrid", "onsite"]
     assert [m.value for m in ExtractionStatus] == [
         "pending",

@@ -27,6 +27,7 @@
 | Background jobs | Celery + Redis (beat for schedules) |
 | Telegram ingest | Telethon (deferred, see section 14) |
 | RSS ingest | feedparser + httpx |
+| Company boards | Greenhouse, Lever, Ashby public JSON listings with httpx, no key |
 | Extraction | Deterministic rules first (`app/extraction/`), then an optional LLM for what the rules miss |
 | LLM | Provider-agnostic client over each provider's REST API with httpx, no vendor SDK: Gemini (free tier) now, a local Ollama later. JSON output validated by Pydantic. No paid API key is used anywhere |
 | Embeddings | Configurable provider behind an interface; stored in pgvector |
@@ -79,6 +80,9 @@ job-radar/
 │   ├── ingestion/
 │   │   ├── base.py             # Source interface
 │   │   ├── telegram.py         # not built yet (deferred, section 14)
+│   │   ├── download.py         # one safe GET for every source: SSRF check per hop, time and size limits, sanitized errors
+│   │   ├── board_address.py    # a company's jobs page -> the site and the company's name; pure
+│   │   ├── company_board.py    # Greenhouse/Lever/Ashby listings -> posts, with the user's title/location words
 │   │   └── rss.py
 │   ├── extraction/
 │   │   ├── rules.py            # deterministic extraction (regex/keywords/dictionary), no I/O
@@ -337,7 +341,7 @@ job-radar/
 | `refresh_tokens` | id, user_id, family_id, token_hash (SHA-256, unique), expires_at, revoked_at, created_at. One `family_id` per login; each refresh revokes the used token and issues a new one in the same family; replaying a used token revokes the whole family |
 | `email_tokens` | id, user_id (FK users, ON DELETE CASCADE), purpose (enum `email_token_purpose`: `verify`, `reset`), created_at, expires_at, used_at. **No token material:** the link is `<id>.<HMAC>` made from `SECRET_KEY` (see "Account recovery" in section 4). Indexed on (user_id, purpose) and expires_at. A used or replaced token has `used_at` set; a daily task deletes rows expired over a day. |
 | `cvs` | id, user_id (FK users, ON DELETE CASCADE, **unique**: one CV per user, uploading again replaces it), text (the CV as text, after emails, phones and links were masked; the uploaded file is never stored), source_format (enum `pdf`/`text`), page_count (PDFs), char_count, content_hash (SHA-256 of `text`), skills (array, at most 100 names of at most 50 characters; read from the text on upload, then editable), skills_edited (false while the list is the extractor's, true once the user saved their own; a new upload resets both), created_at, updated_at. Built. embedding `vector(384)` with embedding_model, embedding_text_hash and embedded_at (the same four columns as `jobs`; see "Embeddings"). Built. Personal data: never sent to a hosted provider, never logged, a custom `__repr__` hides the text. `DELETE /cv` deletes the row. |
-| `sources` | id, user_id (FK users, ON DELETE CASCADE, indexed), type (`telegram`/`rss`), name, config (JSONB; RSS requires `url`, unknown keys rejected), is_active, last_synced_at (last successful sync), etag + last_modified (conditional-GET validators), last_error (short, sanitized reason the last sync failed; NULL after a success). A user only ever sees their own sources (others' are 404, never 403). A user cannot have two RSS sources with the same normalized URL (lowercase host, no default port, trailing slash or fragment): 409 `duplicate_source`, checked in the service, not by a DB constraint. Prefer `is_active=false` over deleting: deleting a source cascades to its jobs |
+| `sources` | id, user_id (FK users, ON DELETE CASCADE, indexed), type (`telegram`/`rss`/`company_board`), name, config (JSONB; RSS requires `url`; a company board `url` plus optional `title_words` and `location_words`; unknown keys rejected), is_active, last_synced_at (last successful sync), etag + last_modified (conditional-GET validators), last_error (short, sanitized reason the last sync failed; NULL after a success). A user only ever sees their own sources (others' are 404, never 403). A user cannot have two RSS sources with the same normalized URL (lowercase host, no default port, trailing slash or fragment): 409 `duplicate_source`, checked in the service, not by a DB constraint; nor two boards of the same company on the same site. Prefer `is_active=false` over deleting: deleting a source cascades to its jobs |
 | `jobs` | id, source_id (a job belongs to a user through its source; `GET /jobs` joins `sources.user_id`), external_id (the post's GUID, else its link, else `sha256:` of title+link+date), raw_text (plain text, never HTML), post_url (the post's own web page, from the feed's link; NULL when there is none we would keep: http/https only, no user name, at most 2,000 characters; never fetched by us, not the apply link, not used by extraction or scoring; the migration filled old rows from an `external_id` that is a web address), title, company, stack (array), seniority (enum), salary_min/max/currency, salary_period (enum `year/month/week/day/hour`; NULL when the post gives amounts without a period), remote_policy, apply_email, apply_url, posted_at, created_at, the embedding (see "Embeddings" below: embedding `vector(384)`, embedding_model, embedding_text_hash, embedded_at), and the extraction state (see "Extraction state" below): extraction_status, llm_enrichment, extraction_method, extraction_rules_version, extraction_prompt_version, extraction_model (NULL when rules only), extracted_at, extraction_error (sanitized, max 500), extraction_attempts, extraction_retries, raw_text_hash. **Unique:** (source_id, external_id). **Check:** `extraction_status <> 'extracted' OR title IS NOT NULL` |
 | `job_preferences` | id, user_id (FK users, ON DELETE CASCADE, **unique**), seniority_levels (`seniority[]`), remote_policies (`remote_policy[]`; an empty array means no preference), min_salary + salary_currency (ISO code) + salary_period (all three or none: a check constraint), notes (free text, masked like a CV), created_at, updated_at. Written only when the user saves (`PUT /preferences`); reading before the first save creates no row. Personal data like the CV: never logged, never sent to a provider, a custom `__repr__` hides the notes. |
 | `application_profiles` | id, user_id (FK users, ON DELETE CASCADE, **unique**), full_name, email (to give employers; not the sign-in address), phone, location, linkedin_url, github_url, portfolio_url, introduction (at most 2,000 characters), notice_period, salary_expectation, work_permit (all nullable free text), projects (JSONB list, `[]` by default, check at most 10: each `{name, description, skills, url}`, name 100 and description 300 characters, 20 skills in the CV's spelling; validated by `ProjectWrite`), created_at, updated_at. What job forms ask for, kept to be copied (`GET`/`PUT`/`DELETE /api/v1/profile`; `PUT` replaces everything except `projects`, which stay when the request leaves them out (`[]` deletes them), reading before the first save creates no row, `DELETE` is a 204 also when empty). **Stored as written, not masked**: personal data in its plainest form. Never logged (the code imports no `logging`), never sent to a provider or scored; only `services/profile_service.py` reads all of it, and `services/draft_service.py` the name, the three links and the projects for an email draft (tests list every file that names it and the columns a draft may read); a custom `__repr__` hides it; `backup.sh --exclude-cv-data` leaves its rows out; a 422 never repeats a value. Web: `/details` and the "Your details" panel on an application's page (`profile-form.tsx` with `projects-editor.tsx`, `your-details.tsx`, loaded only when opened; the panel does not list projects). |
@@ -389,6 +393,30 @@ Migration note: `jobs.seniority` was free text that nothing wrote to. The migrat
 3. `embed_job` computes the embedding of an extracted job (built, Phase 4 PR 3; see "Embeddings").
 4. `score_jobs_for_user` / `score_job_for_user` (`services/match_service.py`, built in Phase 4, PR 4; see "Job scoring") retrieve candidates by cosine distance (pgvector), then compute a 0-100 hybrid score (skill coverage, embedding similarity, hard filters) with reasons and missing skills, **computed without any LLM** (Phase 4 uses none: the CV must not reach a hosted provider, and a local model is not needed for this). Stored in `job_matches`. Kept fresh in the background and served by `/api/v1/matches` (PR 5; see "Keeping matches fresh").
 5. `draft_email` generates a tailored email using the CV + job; the user edits before sending. **The app never sends emails automatically.** Because the CV never reaches a hosted provider, this draft must be **template-based, or use a local model** (Ollama), never a hosted free-tier one. `HOSTED_ALLOWED_PURPOSES` stays pinned to `{job_post_extraction, connectivity_check}`: do not add a purpose to it for the draft (a test fails if it changes).
+
+### Company boards (`company_board` sources)
+
+A source whose `url` is a company's jobs page on Greenhouse, Lever (also its EU servers) or Ashby.
+`board_address.py` accepts only those sites' hosts and reduces what was pasted (also one job's
+address) to the page's own address, which is what is stored. `CompanyBoardFetcher` rebuilds the
+public API's address from the company's name, so only `boards-api.greenhouse.io`, `api.lever.co`,
+`api.eu.lever.co` and `api.ashbyhq.com` are ever contacted; a redirect is refused (0 hops), and
+`download.py` applies the same checks as for a feed, with a 10 MB cap (a real listing of 244 jobs
+was 3.7 MB; feeds keep 2 MB).
+
+- **Words** (at most 20 of 50 characters per list): a post is kept if its title has one of
+  `title_words` and its location text one of `location_words`; an empty list passes everything. Whole
+  words, case ignored, optional plural "s", space and hyphen alike. What does not match is never
+  stored, so it uses no quota. Of the rest, the 200 newest are read per sync. Changing the config
+  clears the etag, so the next sync reads the listing again.
+- **No change to the rules.** The post is stored as text with labelled lines the rules already
+  read above the body: `Position`, `Company` (Greenhouse says it, else the source's name),
+  `Headquarters` (the location and Remote/Hybrid/On-site: the rules' name for that line, kept so
+  `RULES_VERSION` did not change), `Salary` (only from the sites' own salary fields) and
+  `To apply`. A title such as "Engineer - Canada" loses its last part, as in a feed.
+- **Migration** `b3d8f2a6c915` adds the enum value; the downgrade refuses while such a source exists.
+- A job the company closes stays stored, as with feeds. Three listings were read by hand while
+  building this; no test contacts the sites.
 
 ### CV upload (built in Phase 4, PR 1)
 

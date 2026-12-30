@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import DuplicateSourceError, InvalidConfigError, NotFoundError
 from app.core.quotas import DEFAULT_QUOTAS, Quotas
 from app.core.url_safety import STANDARD_PORTS, Resolver, system_resolver, validate_public_url
+from app.ingestion.board_address import parse_board_address
 from app.models import Job, Source, SourceType
 from app.schemas.pagination import PageParams
 from app.schemas.source import CONFIG_MODELS, SourceCreate, SourceUpdate
@@ -25,7 +26,7 @@ async def create_source(
 ) -> Source:
     """Create a source owned by `user_id` after validating its config and URL.
 
-    Raises DuplicateSourceError if the user already has an RSS source with the same URL, and
+    Raises DuplicateSourceError if the user already follows the same feed or company board, and
     QuotaExceededError if they already have `quotas.max_sources`.
     """
     config = await _validated_config(session, user_id, data.type, data.config, resolver)
@@ -134,21 +135,32 @@ def normalize_feed_url(url: str) -> str:
     return f"{parts.scheme}://{netloc}{parts.path.rstrip('/')}{query}"
 
 
+def _same_source_key(source_type: SourceType, url: str) -> object:
+    """Two sources of one type with equal keys are the same feed, or the same company board."""
+    if source_type is SourceType.COMPANY_BOARD and (board := parse_board_address(url)):
+        return board.key
+    return normalize_feed_url(url)
+
+
 async def _ensure_not_duplicate(
-    session: AsyncSession, user_id: uuid.UUID, url: str, ignore_id: uuid.UUID | None
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    source_type: SourceType,
+    url: str,
+    ignore_id: uuid.UUID | None,
 ) -> None:
-    """Raise DuplicateSourceError if the user already has an RSS source for this URL.
+    """Raise DuplicateSourceError if the user already has a source of this type for this URL.
 
     Only this user's sources are looked at, so two users can follow the same feed. This is a
     check in code, not a database constraint: two simultaneous requests for the same new URL
     could both pass it. A unique index on (user_id, normalized url) would close that gap.
     """
-    wanted = normalize_feed_url(url)
-    query = select(Source.config).where(Source.user_id == user_id, Source.type == SourceType.RSS)
+    wanted = _same_source_key(source_type, url)
+    query = select(Source.config).where(Source.user_id == user_id, Source.type == source_type)
     if ignore_id is not None:
         query = query.where(Source.id != ignore_id)
     for existing in await session.scalars(query):
-        if normalize_feed_url(str(existing.get("url", ""))) == wanted:
+        if _same_source_key(source_type, str(existing.get("url", ""))) == wanted:
             raise DuplicateSourceError("You already have a source for this URL")
 
 
@@ -170,8 +182,8 @@ async def _validated_config(
             f"config.{'.'.join(str(part) for part in e['loc'])}: {e['msg']}" for e in error.errors()
         )
         raise InvalidConfigError(problems) from error
-    if source_type is SourceType.RSS:
-        # Cheap database check first, so a duplicate never costs a DNS lookup.
-        await _ensure_not_duplicate(session, user_id, valid["url"], ignore_id)
+    # Cheap database check first, so a duplicate never costs a DNS lookup.
+    await _ensure_not_duplicate(session, user_id, source_type, valid["url"], ignore_id)
+    if source_type is SourceType.RSS:  # a board's hosts are fixed; the fetcher checks them again
         await validate_public_url(valid["url"], resolver)  # raises UnsafeUrlError (422)
     return valid
