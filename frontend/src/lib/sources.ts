@@ -10,12 +10,16 @@ export const MAX_URL_CHARS = 2048; // the API's limit
 export const BAD_ADDRESS =
   "The address could not be used. It must be a public http or https feed address.";
 
+export const BAD_BOARD_ADDRESS =
+  "The address could not be used. It must be a company's jobs page on Greenhouse, Lever or Ashby, for example https://jobs.lever.co/company.";
+
 /** What is obviously wrong with an address, before asking the API. */
 export function addressProblem(value: string): string | null {
   const url = URL.canParse(value) ? new URL(value) : null;
   return url && ["http:", "https:"].includes(url.protocol) ? null : BAD_ADDRESS;
 }
 
+/** A feed's address, or a company's jobs page. */
 export function feedAddress(source: Source): string {
   const url = source.config.url;
   return typeof url === "string" ? url : "";

@@ -39,6 +39,8 @@ in is refused.
 - `account.spec.ts`: the account page against the stand-in API: changing the password and deleting
   the account end the session (cookies gone), a wrong password keeps it, another origin is refused,
   and axe.
+- `company-boards.spec.ts`: the forms and a company's card on a wide screen and a phone, against the
+  stand-in API: no sideways scrolling, and axe.
 - `phone.spec.ts`: the applications board and one application on a 375px screen, against the real
   stack: no sideways scrolling, stacked columns, controls of at least 24 by 24 pixels (WCAG 2.2 AA)
   and axe. Set `PHONE_SHOTS` to a folder to get pictures, because only a person can say how it
@@ -48,8 +50,8 @@ in is refused.
   (API, worker and database). They run only when `E2E_API_URL` is set and the demo account was seeded with
   `--demo-password` (see the root README). They leave a `web-e2e-...` account behind, use only the
   invented CV of `tests/fixtures/cv`, and **delete the demo account's CV and preferences**.
-  `sources.spec.ts` adds a feed at `example.com` and deletes it again; it looks that name up but
-  never fetches a feed.
+  `sources.spec.ts` adds a feed at `example.com` and an invented company and deletes them again; it
+  looks the feed's name up but never fetches anything.
 
 ## Look and feel
 
@@ -95,10 +97,16 @@ A warm theme: a cream page, white cards, warm greys and one orange accent.
   is shown as plain text only. "Try again" is offered where reading a post failed; the API also
   allows it when the model step was skipped, but the list does not say which jobs those are. Salaries
   have no "per year" or "per hour" there: the endpoint does not send the period.
-- **Sources** are RSS feeds (Telegram is not built). The API refuses unsafe addresses, such as
+- **Sources** are RSS feeds and companies (Telegram is not built). The API refuses unsafe addresses, such as
   private network ones; the page words that refusal itself.
-- **Deleting a feed** deletes its jobs and their scores. Tracked applications stay (see below).
-  Pausing keeps everything; a paused feed can still be synced by hand.
+- **Add a company** (`company-form.tsx`): its jobs page on Greenhouse, Lever or Ashby, and the words
+  its job titles and locations must have. Words are typed on one line with commas
+  (`src/lib/board-words.ts` checks the API's limits first, so a refused form means the address).
+  The card shows them; **Change words** (`board-words.tsx`) saves both lists with the address,
+  because the API replaces the whole `config`. Jobs already collected stay. A company that does not
+  exist shows only at the first sync, as "Last sync failed".
+- **Deleting a feed or company** deletes its jobs and their scores. Tracked applications stay (see below).
+  Pausing keeps everything; a paused one can still be synced by hand.
 - **Sync now** only queues a sync, so the page checks for about a minute. A sync that fails the same
   way as the one before changes nothing on the source, so the page cannot tell it finished and says
   "No new result yet".

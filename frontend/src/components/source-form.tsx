@@ -1,12 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
 import { Icon } from "@/components/ui/icon";
 import { button, card, field } from "@/components/ui/styles";
-import { callOurApi } from "@/lib/browser-api";
-import { messageFor } from "@/lib/messages";
 import {
   addressProblem,
   BAD_ADDRESS,
@@ -14,40 +11,26 @@ import {
   MAX_URL_CHARS,
   type Source,
 } from "@/lib/sources";
-
-function addProblem(code: string | null, message?: string): string {
-  if (code === "conflict") return "You already have a feed with this address.";
-  if (code === "invalid_input") return BAD_ADDRESS;
-  return messageFor(code, message); // "quota_exceeded" arrives with the API's sentence
-}
+import { useAddSource } from "@/lib/use-add-source";
 
 export function SourceForm({ onAdded }: { onAdded: (source: Source) => void }) {
-  const router = useRouter();
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
+  const { add, busy, problem, setProblem } = useAddSource({
+    conflict: "You already have a feed with this address.",
+    invalid_input: BAD_ADDRESS,
+  });
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!name.trim()) return setProblem("Give the feed a name.");
     const wrong = addressProblem(url.trim());
     if (wrong) return setProblem(wrong);
-    setBusy(true);
-    setProblem("");
-    const result = await callOurApi<Source>("/api/v1/sources", {
-      method: "POST",
-      body: JSON.stringify({ type: "rss", name: name.trim(), config: { url: url.trim() } }),
-      contentType: "application/json",
-    });
-    setBusy(false);
-    if (result.kind === "signed_out") router.replace(result.signIn);
-    else if (result.kind === "error") setProblem(addProblem(result.code, result.message));
-    else {
-      setName("");
-      setUrl("");
-      onAdded(result.data);
-    }
+    const added = await add({ type: "rss", name: name.trim(), config: { url: url.trim() } });
+    if (!added) return;
+    setName("");
+    setUrl("");
+    onAdded(added);
   }
 
   return (

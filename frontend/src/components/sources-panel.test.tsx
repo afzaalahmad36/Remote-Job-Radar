@@ -120,6 +120,145 @@ describe("adding a feed", () => {
   });
 });
 
+describe("companies", () => {
+  const company = (changes: Partial<Source> = {}): Source =>
+    source({
+      type: "company_board",
+      name: "Acme",
+      config: {
+        url: "https://jobs.lever.co/acme",
+        title_words: ["engineer", "developer"],
+        location_words: [],
+      },
+      ...changes,
+    });
+  const type = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const valueOf = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+  const inCard = (label: string) => card().getByLabelText<HTMLInputElement>(label);
+
+  function fillCompany(name = "Acme", url = "https://jobs.lever.co/acme") {
+    type("Company name", name);
+    type("Jobs page address", url);
+  }
+
+  it("sends the page and the words as lists, and keeps the words for the next company", async () => {
+    await open();
+    fetchMock.mockResolvedValueOnce(json(201, company()));
+
+    fillCompany("  Acme ", " https://jobs.lever.co/acme/123 ");
+    type("Words in the job title", " engineer,  full   stack ,, ");
+    type("Words in the location", "remote");
+    click("Add company");
+
+    await screen.findByRole("article");
+    expect(calls()[1]).toBe("POST /api/v1/sources");
+    expect(sentBody(1)).toEqual({
+      type: "company_board",
+      name: "Acme",
+      config: {
+        url: "https://jobs.lever.co/acme/123",
+        title_words: ["engineer", "full stack"],
+        location_words: ["remote"],
+      },
+    });
+    expect([valueOf("Company name"), valueOf("Jobs page address")]).toEqual(["", ""]);
+    expect(valueOf("Words in the location")).toBe("remote");
+  });
+
+  it("does not send what the API would refuse", async () => {
+    await open();
+    const says = () => screen.getByRole("alert").textContent;
+
+    fillCompany("", "https://jobs.lever.co/acme");
+    click("Add company");
+    expect(says()).toContain("Give the company's name");
+    fillCompany("Acme", "jobs.lever.co/acme");
+    click("Add company");
+    expect(says()).toContain("Greenhouse, Lever or Ashby");
+    fillCompany();
+    type("Words in the location", "x".repeat(51));
+    click("Add company");
+    expect(says()).toContain("at most 20 entries of 50 characters");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [409, { code: "conflict" }, "You already follow this company."],
+    [422, { code: "invalid_input" }, "Greenhouse, Lever or Ashby"],
+    [409, { code: "quota_exceeded", message: "The limit of 20 sources." }, "limit of 20 sources"],
+  ])("explains the API's %i %j", async (status, body, words) => {
+    await open();
+    fetchMock.mockResolvedValueOnce(json(status, body));
+
+    fillCompany();
+    click("Add company");
+
+    expect((await screen.findByRole("alert")).textContent).toContain(words);
+    expect(valueOf("Company name")).toBe("Acme");
+  });
+
+  it("shows the words on the card, and none on a feed's", async () => {
+    await open(company());
+    expect(card().getAllByRole("definition").map((d) => d.textContent)).toEqual([
+      "engineer, developer",
+      "All",
+    ]);
+
+    cleanup();
+    await open(source());
+    expect(screen.queryByRole("button", { name: "Change words" })).toBeNull();
+  });
+
+  it("changes the words and sends the address with them", async () => {
+    await open(company());
+    const config = {
+      url: "https://jobs.lever.co/acme",
+      title_words: ["engineer", "developer"],
+      location_words: ["remote", "Poland"],
+    };
+    fetchMock.mockResolvedValueOnce(json(200, company({ config })));
+
+    click("Change words");
+    expect(inCard("Words in the job title").value).toBe("engineer, developer");
+    fireEvent.change(inCard("Words in the location"), { target: { value: "remote, Poland" } });
+    click("Save words");
+
+    await card().findByText(/^Words saved\./);
+    expect(calls()[1]).toBe(`PATCH /api/v1/sources/${ID}`);
+    expect(sentBody(1)).toEqual({ config });
+    expect(card().getByText("remote, Poland")).toBeDefined();
+    expect(card().queryByRole("button", { name: "Save words" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change words" }));
+  });
+
+  it("changes nothing on Cancel, and keeps the typed words when saving fails", async () => {
+    await open(company());
+
+    click("Change words");
+    fireEvent.change(inCard("Words in the location"), { target: { value: "Spain" } });
+    click("Cancel");
+    click("Change words");
+    expect(inCard("Words in the location").value).toBe("");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockResolvedValueOnce(json(502, { code: "api_unavailable" }));
+    fireEvent.change(inCard("Words in the location"), { target: { value: "Spain" } });
+    click("Save words");
+    expect((await card().findByRole("alert")).textContent).toContain("not available");
+    expect(inCard("Words in the location").value).toBe("Spain");
+  });
+
+  it("asks before deleting, about a company", async () => {
+    await open(company());
+
+    click("Delete");
+
+    expect(screen.getByRole("alert").textContent).toContain("Delete this company?");
+  });
+});
+
 describe("limits", () => {
   it("says which limit was reached, in the API's words, and keeps what was typed", async () => {
     await open();
@@ -196,7 +335,7 @@ describe("pausing and deleting", () => {
     click("Delete");
     click("Yes, delete it");
 
-    await screen.findByText("No feeds yet.");
+    await screen.findByText(/^No sources yet/);
     expect(calls()[1]).toBe(`DELETE /api/v1/sources/${ID}`);
   });
 

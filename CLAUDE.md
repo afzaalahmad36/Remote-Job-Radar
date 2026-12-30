@@ -415,6 +415,8 @@ was 3.7 MB; feeds keep 2 MB).
   `RULES_VERSION` did not change), `Salary` (only from the sites' own salary fields) and
   `To apply`. A title such as "Engineer - Canada" loses its last part, as in a feed.
 - **Migration** `b3d8f2a6c915` adds the enum value; the downgrade refuses while such a source exists.
+- **Dashboard:** "Add a company" and "Change words" on the Sources page (`company-form.tsx`,
+  `board-words.tsx`, `lib/board-words.ts`; details in `frontend/README.md`).
 - A job the company closes stays stored, as with feeds. Three listings were read by hand while
   building this; no test contacts the sites.
 
