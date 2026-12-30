@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApplicationDetail } from "@/lib/applications";
 
+import { dayFromToday } from "@/lib/follow-up";
+
 import { ApplicationView } from "./application-view";
 
 const router = { replace: vi.fn(), push: vi.fn() };
@@ -143,6 +145,73 @@ describe("one application", () => {
 
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/applications"));
     expect(calls()[1]).toBe(`DELETE /api/v1/applications/${ID}`);
+  });
+});
+
+describe("the reminder", () => {
+  const date = () => screen.getByLabelText<HTMLInputElement>("Follow up on");
+  const pick = (value: string) => fireEvent.change(date(), { target: { value } });
+  const day = dayFromToday(10);
+
+  it("is saved on its own, only once a day was picked", async () => {
+    await open();
+    expect(date().value).toBe("");
+    expect(button("Save date").disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Remove reminder" })).toBeNull();
+    pick(day);
+    expect(screen.getByText("Not saved yet.")).toBeDefined();
+    fetchMock.mockResolvedValueOnce(json(200, application({ follow_up_on: day })));
+
+    click("Save date");
+
+    expect(await screen.findByText("Reminder saved.")).toBeDefined();
+    expect(sent(1)).toEqual({ follow_up_on: day });
+    expect(date().value).toBe(day);
+    expect(button("Save date").disabled).toBe(true);
+  });
+
+  it("can be removed", async () => {
+    await open({ follow_up_on: day });
+    fetchMock.mockResolvedValueOnce(json(200, application()));
+
+    click("Remove reminder");
+
+    expect(await screen.findByText("Reminder removed.")).toBeDefined();
+    expect(sent(1)).toEqual({ follow_up_on: null });
+    expect(date().value).toBe("");
+  });
+
+  it("shows the date a status move sets", async () => {
+    await open();
+    fetchMock.mockResolvedValueOnce(
+      json(200, application({ status: "applied", follow_up_on: day })),
+    );
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Status" }), {
+      target: { value: "applied" },
+    });
+
+    await waitFor(() => expect(date().value).toBe(day));
+  });
+
+  it("does not send a day that has passed", async () => {
+    await open();
+    pick(dayFromToday(-1));
+
+    click("Save date");
+
+    expect(calls()).toHaveLength(1);
+  });
+
+  it("keeps the picked day when saving fails", async () => {
+    await open();
+    pick(day);
+    fetchMock.mockResolvedValueOnce(json(502, { code: "api_unavailable" }));
+
+    click("Save date");
+
+    expect((await screen.findByRole("alert")).textContent).toContain("not available");
+    expect(date().value).toBe(day);
   });
 });
 

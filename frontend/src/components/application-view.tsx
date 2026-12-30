@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { ApplicationDraft } from "@/components/application-draft";
 import { ApplicationNotes } from "@/components/application-notes";
 import { DidYouApply, mayNotHaveApplied } from "@/components/did-you-apply";
+import { FollowUpDate } from "@/components/follow-up-date";
 import { YourDetails } from "@/components/your-details";
 import { ApplyLinks } from "@/components/ui/apply-links";
 import { CompanyAvatar } from "@/components/ui/company-avatar";
@@ -85,7 +86,7 @@ function Job({ detail, onChange }: JobProps) {
   );
 }
 
-/** The status menu and "Stop tracking". */
+/** The status menu, the reminder and "Stop tracking". */
 function Standing({
   detail,
   onChange,
@@ -154,6 +155,12 @@ function Standing({
           Stop tracking
         </button>
       </p>
+      <FollowUpDate
+        id={detail.id}
+        saved={detail.follow_up_on}
+        onSaved={onChange}
+        onGone={onGone}
+      />
       {confirming && (
         <div role="alert" className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-amber-950">
           <p>

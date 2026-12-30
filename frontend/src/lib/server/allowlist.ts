@@ -74,7 +74,11 @@ export const FORWARD_RULES: readonly ForwardRule[] = [
   { method: "POST", path: "/api/v1/sources/{source_id}/sync" },
   { method: "GET", path: "/api/v1/jobs", query: ["limit", "offset", "source_id"] },
   { method: "POST", path: "/api/v1/jobs/{job_id}/extract" },
-  { method: "GET", path: "/api/v1/applications", query: ["status", "limit", "offset"] },
+  {
+    method: "GET",
+    path: "/api/v1/applications",
+    query: ["status", "due_by", "limit", "offset"],
+  },
   { method: "POST", path: "/api/v1/applications", body: QUOTA_BODY },
   { method: "GET", path: "/api/v1/applications/{application_id}" },
   { method: "PATCH", path: "/api/v1/applications/{application_id}", body: APPLICATION_BODY },

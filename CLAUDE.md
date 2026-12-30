@@ -470,7 +470,8 @@ and moves the card. A job nobody acted on is "new": it has no application, so `n
   (`application_service.default_follow_up`), and a `follow_up_on` in the same `PATCH` wins. It can
   be set or cleared alone in any status and adds no event. `GET /applications?due_by=DATE` lists
   what is due on that day or before, oldest first; the client passes its own today. Nothing is sent.
-  Applications from before the migration have none. The dashboard part is not built yet.
+  Applications from before the migration have none. Web: `follow-ups.tsx` ("Time to follow up"
+  above the board), `follow-up-date.tsx` (the picker on an application's page), `lib/follow-up.ts`.
 - **API** (`/api/v1/applications`, all need a login, another user's id is a 404 never a 403):
   `POST` (201; `status` defaults to `shortlisted`; a job already tracked is 409 `already_tracked`
   with the existing `application_id` in the body, one of the few errors with an extra field, see

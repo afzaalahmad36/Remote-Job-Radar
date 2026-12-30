@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { ApplicationCard } from "@/components/application-card";
+import { FollowUps } from "@/components/follow-ups";
 import { STATUS_TONE } from "@/components/ui/pill";
 import { CardSkeletons, EmptyBox, LoadProblem } from "@/components/ui/states";
 import { textLink } from "@/components/ui/styles";
@@ -87,10 +88,17 @@ export function ApplicationsBoard() {
   const note = truncationNote(page.items.length, page.total);
   return (
     <>
-      {/* Said aloud by screen readers: a moved card leaves its column. */}
+      {/* Said aloud by screen readers: a moved card leaves its column, a reminder its list. */}
       <p role="status" className="sr-only">
         {announcement}
       </p>
+      <FollowUps
+        version={attempt}
+        onChanged={(text) => {
+          setAnnouncement(text);
+          reload();
+        }}
+      />
       {note && <p className="mb-4 text-sm text-muted">{note}</p>}
       <div className="flex flex-col gap-5 md:flex-row md:gap-4 md:overflow-x-auto md:pb-3">
         {STATUS_ORDER.map((status) => (
