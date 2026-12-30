@@ -153,7 +153,7 @@ describe("JobList", () => {
 
     render(<JobList filters={NO_FILTERS} />);
 
-    const link = await screen.findByRole("link", { name: "Add or sync a feed" });
+    const link = await screen.findByRole("link", { name: "Add or sync a source" });
     expect(link.getAttribute("href")).toBe("/sources");
   });
 

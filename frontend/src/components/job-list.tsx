@@ -93,7 +93,7 @@ export function JobList({ filters }: { filters: JobFilters }) {
           <p>
             No jobs to show.{" "}
             <Link className={textLink} href="/sources">
-              Add or sync a feed
+              Add or sync a source
             </Link>
             .
           </p>

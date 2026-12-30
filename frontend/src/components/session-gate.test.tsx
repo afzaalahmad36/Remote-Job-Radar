@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { applyClicks, claimApplyClicks, rememberApplyClick } from "@/lib/apply-clicks";
@@ -167,7 +168,10 @@ describe("the remembered apply clicks", () => {
 describe("signing out with unsaved text", () => {
   function Editor() {
     useLeaveWarning(true);
-    return <p>editor</p>;
+    // Said by an effect that runs after the warning's own, so the text means the warning is on.
+    const [ready, setReady] = useState(false);
+    useEffect(() => setReady(true), []);
+    return <p>{ready ? "warning on" : "editor"}</p>;
   }
 
   async function openAndSignOut(answer: boolean) {
@@ -181,7 +185,8 @@ describe("signing out with unsaved text", () => {
         <Editor />
       </SessionGate>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await screen.findByText("warning on");
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     return confirm;
   }
 

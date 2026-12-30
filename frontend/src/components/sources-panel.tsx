@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
+import { CompanyForm } from "@/components/company-form";
 import { SourceCard } from "@/components/source-card";
 import { SourceForm } from "@/components/source-form";
 import { EmptyBox, LoadProblem } from "@/components/ui/states";
@@ -49,6 +50,8 @@ export function SourcesPanel() {
     [update],
   );
 
+  const add = (added: Source) => update((sources) => [...sources, added]);
+
   if (!state) return <p role="status" className="text-muted">Loading…</p>;
   if ("problem" in state) {
     return (
@@ -63,12 +66,12 @@ export function SourcesPanel() {
   }
 
   return (
-    // A wide screen puts the form beside the list; a phone stacks them.
+    // A wide screen puts the forms beside the list; a phone stacks them.
     <div className="grid items-start gap-8 lg:grid-cols-[1fr_22rem]">
       <div className="space-y-4">
         {state.sources.length === 0 ? (
           <EmptyBox icon="feed">
-            <p>No feeds yet.</p>
+            <p>No sources yet. Add a feed or a company.</p>
           </EmptyBox>
         ) : (
           <ul className="space-y-4">
@@ -85,11 +88,14 @@ export function SourcesPanel() {
         )}
         {state.total > state.sources.length && (
           <p className="text-sm text-muted">
-            Showing {state.sources.length} of {state.total} feeds.
+            Showing {state.sources.length} of {state.total} sources.
           </p>
         )}
       </div>
-      <SourceForm onAdded={(added) => update((sources) => [...sources, added])} />
+      <div className="space-y-6">
+        <CompanyForm onAdded={add} />
+        <SourceForm onAdded={add} />
+      </div>
     </div>
   );
 }

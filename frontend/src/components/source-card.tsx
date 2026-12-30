@@ -1,9 +1,10 @@
 "use client";
 
-// One feed. Its name, address and error message are shown as plain text.
+// One feed or company. Its name, address and error message are shown as plain text.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { BoardWords } from "@/components/board-words";
 import { SourceSync } from "@/components/source-sync";
 import { Icon } from "@/components/ui/icon";
 import { Pill } from "@/components/ui/pill";
@@ -23,6 +24,7 @@ export function SourceCard({ source, onChange, onDeleted }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const isCompany = source.type === "company_board";
 
   async function setActive(active: boolean) {
     setBusy(true);
@@ -59,7 +61,7 @@ export function SourceCard({ source, onChange, onDeleted }: Props) {
           aria-hidden="true"
           className="grid size-11 shrink-0 place-items-center rounded-xl bg-orange-50 text-orange-700"
         >
-          <Icon name="feed" className="size-5" />
+          <Icon name={isCompany ? "building" : "feed"} className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
           <h3 className="text-lg leading-snug font-semibold break-words">{source.name}</h3>
@@ -87,6 +89,7 @@ export function SourceCard({ source, onChange, onDeleted }: Props) {
             Last sync failed: {source.last_error}
           </p>
         ))}
+      {isCompany && <BoardWords source={source} onChange={onChange} />}
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <button
           type="button"
@@ -108,7 +111,7 @@ export function SourceCard({ source, onChange, onDeleted }: Props) {
       {confirming && (
         <div role="alert" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-amber-950">
           <p>
-            Delete this feed? Its jobs and their scores are deleted. Applications you track stay on
+            Delete this {isCompany ? "company" : "feed"}? Its jobs and their scores are deleted. Applications you track stay on
             your board with the title, company and apply contact, but the post text is gone. Pausing
             keeps everything.
           </p>
