@@ -158,7 +158,7 @@ describe("request bodies", () => {
       "PUT /api/v1/cv 2097152",
       "PUT /api/v1/cv/skills 32768",
       "PUT /api/v1/preferences 32768",
-      "PUT /api/v1/profile 32768",
+      "PUT /api/v1/profile 163840",
       "POST /api/v1/sources 32768",
       "PATCH /api/v1/sources/{source_id} 32768",
       "POST /api/v1/applications 32768",

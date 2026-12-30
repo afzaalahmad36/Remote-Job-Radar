@@ -36,6 +36,10 @@ const CV_BODY: BodyRule = {
 // need at most 90,000 bytes. Raising the API's limits needs a change here.
 const APPLICATION_BODY: BodyRule = { types: ["application/json"], maxBytes: 96 * 1024 };
 
+// The details for job forms: about 5,000 characters, and 10 projects of up to 1,900 (a name, a
+// description, 20 skills and a link). At 6 bytes each that is about 144,000 bytes, plus the names.
+const PROFILE_BODY: BodyRule = { types: ["application/json"], maxBytes: 160 * 1024 };
+
 // POST /sources and POST /applications can answer 409 `quota_exceeded`. Its message is shown as it
 // is: the API builds it from a fixed phrase and two numbers ("You have reached the limit of 20
 // sources. Delete one to add another."), never from anything the user sent. Any other 409 stays
@@ -60,7 +64,7 @@ export const FORWARD_RULES: readonly ForwardRule[] = [
   { method: "GET", path: "/api/v1/preferences" },
   { method: "PUT", path: "/api/v1/preferences", body: JSON_BODY },
   { method: "GET", path: "/api/v1/profile" },
-  { method: "PUT", path: "/api/v1/profile", body: JSON_BODY },
+  { method: "PUT", path: "/api/v1/profile", body: PROFILE_BODY },
   { method: "DELETE", path: "/api/v1/profile" },
   { method: "GET", path: "/api/v1/sources", query: ["limit", "offset"] },
   { method: "POST", path: "/api/v1/sources", body: QUOTA_BODY },

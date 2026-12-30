@@ -168,8 +168,11 @@ memory only, never in browser storage, the address or a log.
 
 - Nothing is copied without a click, and nothing is filled in or sent for the user. What was copied
   stays in the computer's clipboard, which the app cannot clear for you.
-- An email draft uses the name, the links and the saved projects from here, nothing else. There is no
-  editor for projects yet: this form does not send them, so ones saved through the API stay.
+- An email draft uses the name, the links and the projects from here, nothing else.
+- **Projects** (`projects-editor.tsx`, `src/lib/projects.ts`): up to 10, each a name, one or two
+  sentences, skills separated by commas and an optional link, saved with the rest by the one Save
+  button. "Move up" sets the order, which matters when a post lists no skills: the draft then names
+  the first. A card left empty is not sent.
 - `src/lib/profile.ts` lists the fields once. Its checks only let a message name the field; the API's
   checks are the ones that count.
 - Leaving with unsaved changes asks first. "Delete my details" takes a second click.
