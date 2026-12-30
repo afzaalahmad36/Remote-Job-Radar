@@ -6,6 +6,7 @@ their jobs are added straight to the database, because ingestion is not what is 
 
 import logging
 import uuid
+from datetime import date
 from typing import Any
 
 import pytest
@@ -24,6 +25,7 @@ from app.schemas.application import (
     StatusCountsOut,
 )
 from app.schemas.match import MatchJobOut
+from app.services import application_service
 from tests.auth_helpers import auth_headers
 from tests.integration.test_match_service import add_job
 
@@ -193,7 +195,9 @@ async def test_the_list_pages_filters_and_counts(
     assert shortlisted["counts"] == everything["counts"]  # the counts ignore the filter
 
 
-@pytest.mark.parametrize("query", ["status=new", "limit=0", "limit=101", "offset=-1"])
+@pytest.mark.parametrize(
+    "query", ["status=new", "limit=0", "limit=101", "offset=-1", "due_by=soon"]
+)
 async def test_a_bad_query_is_a_422(
     db_client: AsyncClient, db_session: AsyncSession, query: str
 ) -> None:
@@ -215,6 +219,89 @@ async def test_the_list_never_shows_another_users_applications(
 
     assert mine["items"] == [] and mine["total"] == 0
     assert sum(mine["counts"].values()) == 0
+
+
+# --- the reminder to follow up --------------------------------------------------------------------
+
+
+@pytest.fixture
+def on_new_years_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(application_service, "_today", lambda: date(2027, 1, 1))
+
+
+@pytest.mark.usefixtures("on_new_years_day")
+async def test_applying_sets_a_reminder_a_week_later_and_any_other_move_removes_it(
+    db_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers, user_id = await signed_in(db_client, db_session)
+    created = await track(db_client, headers, await new_job(db_session, user_id))
+    url = f"{APPLICATIONS}/{created['id']}"
+    assert created["follow_up_on"] is None
+
+    applied = (await db_client.patch(url, headers=headers, json={"status": "applied"})).json()
+    assert applied["follow_up_on"] == "2027-01-08"
+
+    for status in ("replied", "interview", "offer", "rejected", "shortlisted"):
+        await db_client.patch(url, headers=headers, json={"status": "applied"})
+        moved = (await db_client.patch(url, headers=headers, json={"status": status})).json()
+        assert moved["follow_up_on"] is None, status
+
+
+@pytest.mark.usefixtures("on_new_years_day")
+async def test_a_job_tracked_as_applied_starts_with_a_reminder(
+    db_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers, user_id = await signed_in(db_client, db_session)
+
+    created = await track(db_client, headers, await new_job(db_session, user_id), status="applied")
+
+    assert created["follow_up_on"] == "2027-01-08"
+
+
+@pytest.mark.usefixtures("on_new_years_day")
+async def test_the_users_own_date_wins_and_stays_until_the_next_move(
+    db_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers, user_id = await signed_in(db_client, db_session)
+    created = await track(db_client, headers, await new_job(db_session, user_id))
+    url = f"{APPLICATIONS}/{created['id']}"
+
+    async def change(**body: Any) -> Any:
+        response = await db_client.patch(url, headers=headers, json=body)
+        assert response.status_code == 200, response.text
+        return response.json()["follow_up_on"]
+
+    assert await change(status="interview", follow_up_on="2027-01-20") == "2027-01-20"
+    assert await change(notes="They call next week") == "2027-01-20"
+    assert await change(status="interview") == "2027-01-20"  # not a move
+    assert await change(follow_up_on=None) is None
+    assert await change(status="applied", follow_up_on=None) is None
+    history = (await db_client.get(url, headers=headers)).json()["events"]
+    assert len(history) == 3  # a new date is not a move
+
+
+@pytest.mark.usefixtures("on_new_years_day")
+async def test_due_by_lists_only_what_is_due_and_the_longest_waiting_first(
+    db_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers, user_id = await signed_in(db_client, db_session)
+    for day in ("2027-01-08", "2027-01-05", "2027-01-09", None):
+        created = await track(db_client, headers, await new_job(db_session, user_id))
+        url = f"{APPLICATIONS}/{created['id']}"
+        body = {"status": "interview", "follow_up_on": day}
+        await db_client.patch(url, headers=headers, json=body)
+    other_headers, other_id = await signed_in(db_client, db_session, "other@example.com")
+    await track(db_client, other_headers, await new_job(db_session, other_id), status="applied")
+
+    async def due(query: str) -> Any:
+        return (await db_client.get(f"{APPLICATIONS}?{query}", headers=headers)).json()
+
+    listed = await due("due_by=2027-01-08")
+    assert [item["follow_up_on"] for item in listed["items"]] == ["2027-01-05", "2027-01-08"]
+    assert listed["total"] == 2
+    assert listed["counts"]["interview"] == 4  # the counts ignore the filter
+    assert (await due("due_by=2027-01-04"))["total"] == 0
+    assert (await due("due_by=2027-01-08&status=applied"))["total"] == 0
 
 
 # --- one application ----------------------------------------------------------------------------
@@ -269,6 +356,8 @@ async def test_notes_and_draft_are_cleared_with_null_and_kept_when_not_sent(
         {"notes": "x" * (MAX_NOTES_CHARS + 1)},
         {"email_draft": "x" * (MAX_DRAFT_CHARS + 1)},
         {"sent_at": "2026-01-01"},
+        {"follow_up_on": "next week"},
+        {"status": "applied", "follow_up_on": "2026-02-30"},
     ],
 )
 async def test_a_bad_update_is_a_422_and_changes_nothing(
@@ -350,6 +439,7 @@ def test_the_response_models_list_every_field() -> None:
         "score",
         "has_notes",
         "has_draft",
+        "follow_up_on",
         "created_at",
         "updated_at",
     }

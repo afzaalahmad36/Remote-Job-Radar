@@ -25,6 +25,7 @@ const application = {
   score: null,
   has_notes: false,
   has_draft: false,
+  follow_up_on: null,
   created_at: AT,
   updated_at: AT,
   notes: null,

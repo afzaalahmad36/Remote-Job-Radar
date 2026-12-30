@@ -33,6 +33,7 @@ function card(
     },
     has_notes: false,
     has_draft: false,
+    follow_up_on: null,
     created_at: "2026-12-01T09:30:00Z",
     updated_at: "2026-12-01T09:30:00Z",
     job: {

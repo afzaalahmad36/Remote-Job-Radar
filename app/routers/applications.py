@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends, Response, status
 
@@ -40,6 +41,7 @@ def _card(row: service.ApplicationRow) -> ApplicationOut:
         score=row.score,
         has_notes=row.has_notes,
         has_draft=row.has_draft,
+        follow_up_on=row.application.follow_up_on,
         created_at=row.application.created_at,
         updated_at=row.application.updated_at,
     )
@@ -81,13 +83,16 @@ async def list_applications(
     session: SessionDep,
     page: PageDep,
     status: ApplicationStatus | None = None,
+    due_by: date | None = None,
 ) -> ApplicationPage:
     """Your applications, most recently changed first; optionally only one status.
 
-    `counts` gives the number in every status whatever the filter is, so a board can label all
-    its columns from one request. A card carries no notes and no draft, only whether they exist.
+    `due_by` (a date, such as your today) keeps only those with a `follow_up_on` on that day or
+    before, oldest first. `counts` gives the number in every status whatever the filters are,
+    so a board can label all its columns from one request. A card carries no notes and no draft,
+    only whether they exist.
     """
-    data = await service.list_applications(session, user.id, page, status)
+    data = await service.list_applications(session, user.id, page, status, due_by)
     return ApplicationPage(
         items=[_card(row) for row in data.rows],
         total=data.total,
@@ -112,10 +117,12 @@ async def update_application(
     user: CurrentUserDep,
     session: SessionDep,
 ) -> ApplicationDetailOut:
-    """Change the status, the notes or the draft; only the fields you send change.
+    """Change the status, the notes, the draft or the reminder; only the fields you send change.
 
     Any status may move to any other, and each move is recorded as an event. `notes` or
-    `email_draft` set to null (or blank) clears it. Nothing is ever sent by the app.
+    `email_draft` set to null (or blank) clears it. A move to applied sets `follow_up_on` to a
+    week from now and any other move removes it, unless you send your own date (or null) with it.
+    Nothing is ever sent by the app.
     """
     return _detail(await service.update_application(session, user.id, application_id, body))
 

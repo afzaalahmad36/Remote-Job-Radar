@@ -474,3 +474,30 @@ def test_the_projects_column_keeps_details_that_were_already_saved(
     finally:
         command.upgrade(config, "head")
         clear_data(test_database_url)
+
+
+def test_applications_that_already_exist_get_no_reminder(
+    config: Config, test_database_url: str
+) -> None:
+    try:
+        command.downgrade(config, "f3a9d2c7b581")
+        execute(
+            test_database_url,
+            "INSERT INTO users (id, email, hashed_password) "
+            "VALUES (gen_random_uuid(), 'ann@example.com', 'x')",
+        )
+        execute(
+            test_database_url,
+            "INSERT INTO applications (id, user_id, status, job_source_name) "
+            "SELECT gen_random_uuid(), id, 'applied', 'A feed' FROM users",
+        )
+        command.upgrade(config, "head")
+
+        reminders = "SELECT count(*) FROM applications WHERE follow_up_on IS NULL"
+        assert query(test_database_url, reminders) == ["1"]
+
+        command.downgrade(config, "f3a9d2c7b581")
+        assert query(test_database_url, "SELECT status FROM applications") == ["applied"]
+    finally:
+        command.upgrade(config, "head")
+        clear_data(test_database_url)

@@ -62,6 +62,18 @@
             "title": "Events",
             "type": "array"
           },
+          "follow_up_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up On"
+          },
           "has_draft": {
             "title": "Has Draft",
             "type": "boolean"
@@ -127,6 +139,7 @@
           "score",
           "has_notes",
           "has_draft",
+          "follow_up_on",
           "created_at",
           "updated_at",
           "notes",
@@ -172,6 +185,18 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "follow_up_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up On"
           },
           "has_draft": {
             "title": "Has Draft",
@@ -227,6 +252,7 @@
           "score",
           "has_notes",
           "has_draft",
+          "follow_up_on",
           "created_at",
           "updated_at"
         ],
@@ -364,7 +390,7 @@
       },
       "ApplicationUpdate": {
         "additionalProperties": false,
-        "description": "Change an application. Only the fields you send change; `notes` or `email_draft` set to\nnull (or blank) clears it. Any status may move to any other: a rejection can come at any\nstage, and a mistake can be undone.",
+        "description": "Change an application. Only the fields you send change; `notes` or `email_draft` set to\nnull (or blank) clears it. Any status may move to any other: a rejection can come at any\nstage, and a mistake can be undone. A new status also sets `follow_up_on` (a week from now\nfor applied, else null) unless you send one; null on its own removes the reminder.",
         "properties": {
           "email_draft": {
             "anyOf": [
@@ -377,6 +403,18 @@
               }
             ],
             "title": "Email Draft"
+          },
+          "follow_up_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up On"
           },
           "notes": {
             "anyOf": [
@@ -2494,7 +2532,7 @@
   "paths": {
     "/api/v1/applications": {
       "get": {
-        "description": "Your applications, most recently changed first; optionally only one status.\n\n`counts` gives the number in every status whatever the filter is, so a board can label all\nits columns from one request. A card carries no notes and no draft, only whether they exist.",
+        "description": "Your applications, most recently changed first; optionally only one status.\n\n`due_by` (a date, such as your today) keeps only those with a `follow_up_on` on that day or\nbefore, oldest first. `counts` gives the number in every status whatever the filters are,\nso a board can label all its columns from one request. A card carries no notes and no draft,\nonly whether they exist.",
         "operationId": "list_applications_api_v1_applications_get",
         "parameters": [
           {
@@ -2511,6 +2549,23 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "due_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Due By"
             }
           },
           {
@@ -2705,7 +2760,7 @@
         ]
       },
       "patch": {
-        "description": "Change the status, the notes or the draft; only the fields you send change.\n\nAny status may move to any other, and each move is recorded as an event. `notes` or\n`email_draft` set to null (or blank) clears it. Nothing is ever sent by the app.",
+        "description": "Change the status, the notes, the draft or the reminder; only the fields you send change.\n\nAny status may move to any other, and each move is recorded as an event. `notes` or\n`email_draft` set to null (or blank) clears it. A move to applied sets `follow_up_on` to a\nweek from now and any other move removes it, unless you send your own date (or null) with it.\nNothing is ever sent by the app.",
         "operationId": "update_application_api_v1_applications__application_id__patch",
         "parameters": [
           {

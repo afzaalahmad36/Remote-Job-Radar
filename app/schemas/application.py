@@ -6,7 +6,7 @@ shown with its public post fields, never its full text.
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -29,13 +29,15 @@ class ApplicationCreate(BaseModel):
 class ApplicationUpdate(BaseModel):
     """Change an application. Only the fields you send change; `notes` or `email_draft` set to
     null (or blank) clears it. Any status may move to any other: a rejection can come at any
-    stage, and a mistake can be undone."""
+    stage, and a mistake can be undone. A new status also sets `follow_up_on` (a week from now
+    for applied, else null) unless you send one; null on its own removes the reminder."""
 
     model_config = ConfigDict(extra="forbid")
 
     status: ApplicationStatus | None = None
     notes: str | None = Field(default=None, max_length=MAX_NOTES_CHARS)
     email_draft: str | None = Field(default=None, max_length=MAX_DRAFT_CHARS)
+    follow_up_on: date | None = None
 
     @field_validator("notes", "email_draft")
     @classmethod
@@ -72,6 +74,7 @@ class ApplicationOut(BaseModel):
     score: int | None  # your match score for the job, or null when it has none
     has_notes: bool
     has_draft: bool
+    follow_up_on: date | None  # the day to follow up, or null for no reminder
     created_at: datetime
     updated_at: datetime
 
