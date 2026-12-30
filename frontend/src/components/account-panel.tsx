@@ -15,6 +15,7 @@ import {
   sendAccountRequest,
 } from "@/lib/account";
 import type { components } from "@/lib/api/schema";
+import { clearApplyClicks } from "@/lib/apply-clicks";
 import { callOurApi } from "@/lib/browser-api";
 import { messageFor, UNAVAILABLE } from "@/lib/messages";
 
@@ -152,6 +153,7 @@ function DeleteAccount({ email }: { email: string }) {
     setError("");
     const result = await sendAccountRequest("DELETE", "/api/account", { password });
     if (result.kind === "done") {
+      clearApplyClicks();
       router.replace(AFTER_DELETION);
       return;
     }

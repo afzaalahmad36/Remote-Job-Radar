@@ -1,13 +1,15 @@
 "use client";
 
 // Asked after an apply link was opened: applying happens on another site, so only the user knows.
-// Nothing is marked as applied without their "Yes".
+// Nothing is marked as applied without their "Yes". Until they answer, this browser remembers the
+// question, and the Applications page asks it again.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { button, textLink } from "@/components/ui/styles";
 import type { ApplicationDetail, ApplicationStatus } from "@/lib/applications";
+import { forgetApplyClicks, rememberApplyClick } from "@/lib/apply-clicks";
 import { callOurApi } from "@/lib/browser-api";
 import { messageFor } from "@/lib/messages";
 
@@ -29,18 +31,30 @@ async function moveToApplied(id: string) {
   return callOurApi<ApplicationDetail>(path, send("PATCH", { status: "applied" }));
 }
 
+/** Tracked already (we were not told its id), or the job is gone. */
+const NO_USE_ASKING: (string | null)[] = ["conflict", "not_found"];
+
 interface Props {
   title: string; // names the question for a screen reader: a list may show several
-  target: { applicationId: string } | { jobId: string }; // tracked already, or not yet
+  // Tracked already (`jobId` null once the post was deleted), or not yet.
+  target: { applicationId: string; jobId: string | null } | { jobId: string };
+  openedOn?: string; // in a list of earlier clicks: the day, shown with the title
   onApplied: (detail: ApplicationDetail) => void;
   onClose: () => void;
 }
 
-export function DidYouApply({ title, target, onApplied, onClose }: Props) {
+export function DidYouApply({ title, target, openedOn, onApplied, onClose }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [elsewhere, setElsewhere] = useState(false); // tracked, but we were not told its id
   const [problem, setProblem] = useState("");
+  // Remembered by the job, so a card and the application's page mean the same question.
+  const { kind, id: clickId } =
+    "applicationId" in target && target.jobId === null
+      ? { kind: "application" as const, id: target.applicationId }
+      : { kind: "job" as const, id: target.jobId! };
+
+  useEffect(() => rememberApplyClick({ kind, id: clickId, title }), [kind, clickId, title]);
 
   // The answer removes the button that has the keyboard focus: give it back to the apply link.
   useEffect(() => {
@@ -62,11 +76,19 @@ export function DidYouApply({ title, target, onApplied, onClose }: Props) {
             send("POST", { job_id: target.jobId, status: "applied" }),
           );
     setBusy(false);
+    // Answered, or a question that can never be answered from here: do not ask again.
+    if (result.kind === "ok" || (result.kind === "error" && NO_USE_ASKING.includes(result.code)))
+      forgetApplyClicks([clickId]);
     if (result.kind === "signed_out") router.replace(result.signIn);
     else if (result.kind === "ok") onApplied(result.data);
     else if (result.code === "conflict") setElsewhere(true);
     else if (result.code === "not_found") setProblem("This job is no longer there.");
     else setProblem(messageFor(result.code, result.message)); // a limit says which and how many
+  }
+
+  function notYet() {
+    forgetApplyClicks([clickId]);
+    onClose();
   }
 
   return (
@@ -75,9 +97,16 @@ export function DidYouApply({ title, target, onApplied, onClose }: Props) {
       aria-label={`Did you apply? ${title}`}
       className="w-full rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950"
     >
-      <p role="status" className="font-semibold">
-        Did you apply?
-      </p>
+      {openedOn === undefined ? (
+        <p role="status" className="font-semibold">
+          Did you apply?
+        </p>
+      ) : (
+        <p className="break-words">
+          <span className="font-semibold">{title}</span>
+          {openedOn && ` · opened ${openedOn}`}
+        </p>
+      )}
       {elsewhere ? (
         <p className="mt-1">
           You already track this job. Move it on{" "}
@@ -91,7 +120,7 @@ export function DidYouApply({ title, target, onApplied, onClose }: Props) {
           <button type="button" className={button.primary} disabled={busy} onClick={yes}>
             Yes, I applied
           </button>
-          <button type="button" className={button.secondary} disabled={busy} onClick={onClose}>
+          <button type="button" className={button.secondary} disabled={busy} onClick={notYet}>
             Not yet
           </button>
         </p>

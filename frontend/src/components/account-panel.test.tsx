@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { applyClicks, rememberApplyClick } from "@/lib/apply-clicks";
 import { UNAVAILABLE } from "@/lib/messages";
 
 import { AccountPanel } from "./account-panel";
@@ -196,6 +197,7 @@ describe("delete account", () => {
   });
 
   it("sends only the password, and goes to sign-in when it worked", async () => {
+    rememberApplyClick({ kind: "job", id: "job-1", title: "Backend Engineer" });
     await open();
     openForm();
     type(/Type your email/, "ann@example.com");
@@ -207,6 +209,7 @@ describe("delete account", () => {
     await waitFor(() =>
       expect(router.replace).toHaveBeenCalledWith("/login?notice=account_deleted"),
     );
+    expect(applyClicks()).toEqual([]); // nothing of the account stays in the browser
     expect(calls()[0]![0]).toBe("/api/account");
     expect(calls()[0]![1]!.method).toBe("DELETE");
     expect(body()).toEqual({ password: "old-password-1" }); // the typed email never leaves the page

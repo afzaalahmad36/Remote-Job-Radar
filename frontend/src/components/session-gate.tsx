@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 
 import type { components } from "@/lib/api/schema";
+import { claimApplyClicks, clearApplyClicks } from "@/lib/apply-clicks";
 import { callOurApi } from "@/lib/browser-api";
 import { errorCode, messageFor } from "@/lib/messages";
 import { confirmLeave } from "@/lib/unsaved";
@@ -111,8 +112,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
     void callOurApi<User>("/api/v1/users/me").then((result) => {
       if (stale) return;
       if (result.kind === "signed_out") router.replace(result.signIn);
-      else if (result.kind === "ok") setState({ user: result.data });
-      else setState({ problem: messageFor(result.code) });
+      else if (result.kind === "ok") {
+        claimApplyClicks(result.data.id); // before any page inside can read the list
+        setState({ user: result.data });
+      } else setState({ problem: messageFor(result.code) });
     });
     return () => {
       stale = true;
@@ -130,8 +133,10 @@ export function SessionGate({ children }: { children: ReactNode }) {
   async function signOut() {
     if (!confirmLeave()) return; // a button, so no link click to catch
     const next = await requestSignOut();
-    if (next) router.replace(next);
-    else setState({ problem: SIGN_OUT_FAILED });
+    if (next) {
+      clearApplyClicks();
+      router.replace(next);
+    } else setState({ problem: SIGN_OUT_FAILED });
   }
 
   return (

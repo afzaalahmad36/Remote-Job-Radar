@@ -150,7 +150,7 @@ async function answer(method, path, body, authorization) {
   if (path === "/api/v1/users/me" && method === "GET") {
     // As in the real API, an access token keeps working after sign-out.
     const session = sessionOf(token(authorization));
-    return session ? [200, { email: session.email }] : [401, {}];
+    return session ? [200, { id: `id-of-${session.email}`, email: session.email }] : [401, {}];
   }
   if (path === "/api/v1/users/me/password" && method === "POST") {
     const session = sessionOf(token(authorization));
