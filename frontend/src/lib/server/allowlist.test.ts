@@ -129,8 +129,8 @@ describe("application paths", () => {
       `/api/v1/applications/${ID}/draft`,
     );
     expect(
-      forwardPath("GET", ["applications"], query("status=applied&limit=100&offset=0&x=1")),
-    ).toBe("/api/v1/applications?status=applied&limit=100&offset=0");
+      forwardPath("GET", ["applications"], query("due_by=2027-01-06&status=applied&limit=100&offset=0&x=1")),
+    ).toBe("/api/v1/applications?status=applied&due_by=2027-01-06&limit=100&offset=0");
     for (const bad of ["..", "1", `${ID}x`, "draft"]) {
       expect(forwardPath("GET", ["applications", bad])).toBeNull();
       expect(forwardPath("PATCH", ["applications", bad])).toBeNull();

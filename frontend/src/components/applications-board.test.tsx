@@ -4,12 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Application, ApplicationPage, ApplicationStatus } from "@/lib/applications";
 
+import { dayFromToday, dayText } from "@/lib/follow-up";
+
 import { ApplicationsBoard } from "./applications-board";
 
 const router = { replace: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const fetchMock = vi.fn<typeof fetch>();
+const dueMock = vi.fn<typeof fetch>(); // the reminders' own request, so the order cannot matter
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const ID = "3f2b8c1e-9a4d-4e6f-8b2a-1c5d7e9f0a3b";
 const OTHER = "9a4d4e6f-3f2b-4c1e-8b2a-1c5d7e9f0a3b";
@@ -87,7 +90,11 @@ async function open(...items: Application[]) {
 beforeEach(() => {
   router.replace.mockReset();
   fetchMock.mockReset();
-  vi.stubGlobal("fetch", fetchMock);
+  dueMock.mockReset();
+  dueMock.mockImplementation(() => Promise.resolve(board([])));
+  const either: typeof fetch = (url, init) =>
+    String(url).includes("due_by=") ? dueMock(url, init) : fetchMock(url, init);
+  vi.stubGlobal("fetch", either);
 });
 afterEach(cleanup);
 
@@ -246,5 +253,81 @@ describe("a card whose post was deleted", () => {
     await open(card(null, "applied", { job: null, score: null }));
 
     expect(screen.getByRole("link", { name: "Untitled post from Invented feed" })).toBeDefined();
+  });
+});
+
+describe("reminders", () => {
+  const dueCard = (day: string) => card("Backend Engineer", "applied", { follow_up_on: day });
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+  async function openDue(day: string) {
+    dueMock.mockResolvedValueOnce(board([dueCard(day)]));
+    await open(dueCard(day));
+    await screen.findByRole("heading", { name: "Time to follow up (1)" });
+  }
+
+  it("asks for what is due by the user's today, and shows nothing when nothing is", async () => {
+    await open(card("Backend Engineer", "applied", { follow_up_on: dayFromToday(7) }));
+
+    await waitFor(() => expect(dueMock).toHaveBeenCalledTimes(1));
+    expect(dueMock.mock.calls[0]![0]).toBe(
+      `/api/v1/applications?due_by=${dayFromToday()}&limit=100`,
+    );
+    expect(screen.queryByRole("heading", { name: /Time to follow up/ })).toBeNull();
+    expect(screen.getByText(`Follow up on ${dayText(dayFromToday(7))}`)).toBeDefined();
+  });
+
+  it("says since when each one is due, and links to it", async () => {
+    await openDue(dayFromToday(-3));
+
+    const since = dayText(dayFromToday(-3));
+    expect(screen.getByText(`Acme Corp · due since ${since}`)).toBeDefined();
+    expect(screen.getByText(`Follow-up due ${since}`)).toBeDefined(); // on its card
+    expect(
+      screen.getByRole("link", { name: "Open Backend Engineer" }).getAttribute("href"),
+    ).toBe(`/applications/${ID}`);
+  });
+
+  it.each([
+    ["Remind me in a week: Backend Engineer", () => dayFromToday(7), /reminder set for/],
+    ["Done: Backend Engineer", () => null, /reminder removed/],
+  ])("%s saves it, says so and reads both lists again", async (name, day, said) => {
+    await openDue(dayFromToday());
+    expect(screen.getByText("Acme Corp · due today")).toBeDefined();
+    fetchMock.mockResolvedValueOnce(json(200, {}));
+    fetchMock.mockResolvedValueOnce(board([card("Backend Engineer", "applied")]));
+
+    click(name);
+
+    expect(await screen.findByText(said)).toBeDefined();
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: /Time to follow up/ })).toBeNull(),
+    );
+    expect(calls()[1]).toBe(`PATCH /api/v1/applications/${ID}`);
+    expect(JSON.parse(String(fetchMock.mock.calls[1]![1]?.body))).toEqual({
+      follow_up_on: day(),
+    });
+    expect(dueMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the reminder and says so when saving fails", async () => {
+    await openDue(dayFromToday());
+    fetchMock.mockResolvedValueOnce(json(502, { code: "api_unavailable" }));
+
+    click("Done: Backend Engineer");
+
+    expect((await screen.findByRole("alert")).textContent).toContain("not available");
+    expect(screen.getByRole("heading", { name: "Time to follow up (1)" })).toBeDefined();
+  });
+
+  it("shows the board, and says so, when the reminders cannot be loaded", async () => {
+    dueMock.mockResolvedValueOnce(json(502, { code: "api_unavailable" }));
+
+    await open(card("Backend Engineer", "applied"));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Your reminders could not be loaded.",
+    );
+    expect(screen.getByRole("heading", { name: "Backend Engineer" })).toBeDefined();
   });
 });

@@ -46,6 +46,7 @@ test("a job can be tracked, moved, noted, drafted and dropped again", async ({ p
 
   await page.getByLabel("Status").selectOption("applied");
   await expect(page.getByText(/Moved from Shortlisted to Applied/)).toBeVisible();
+  await expect(page.getByLabel("Follow up on")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/); // set by the API
 
   await page.getByRole("textbox", { name: "Notes" }).fill(NOTE);
 
@@ -89,6 +90,7 @@ test("a job can be tracked, moved, noted, drafted and dropped again", async ({ p
   const column = (name: RegExp) => page.getByRole("region", { name });
   await expect(column(/^Applied/).locator(`a[href="${address}"]`)).toBeVisible();
   await expect(card).toContainText("Notes and Draft saved");
+  await expect(card).toContainText("Follow up on");
   await noSeriousViolations(page);
   await card.getByRole("combobox").selectOption("interview");
   await expect(column(/^Interview/).locator(`a[href="${address}"]`)).toBeVisible();

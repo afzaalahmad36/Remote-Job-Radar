@@ -129,6 +129,12 @@ posts (`docs/API_EXAMPLES.md`, "Limits").
   remembered: a reload forgets it. `job-actions.tsx` holds the state a card's Track button shares with it.
 - **Board** (`/applications`): a column per status, up to the 100 most recently changed. "Move to"
   changes the status; there is no drag-and-drop.
+- **Reminders:** moving a job to Applied makes the API set a follow-up date a week later; any other move
+  removes it. On that day the application is listed above the board under "Time to follow up"
+  (`follow-ups.tsx`, its own request with `due_by`, because the board stops at 100 cards), with
+  "Remind me in a week", "Done" and "Open". The application's page has the date picker
+  (`follow-up-date.tsx`). "Today" is the day on the user's calendar (`src/lib/follow-up.ts`). You see
+  reminders only here: nothing is emailed.
 - **One application:** notes and the email draft are saved separately, each with its own button.
   Nothing is saved by itself, and leaving with unsaved text asks first (reload, closing the tab,
   links in the app, Sign out). It does **not** ask when you use the browser's Back or Forward
