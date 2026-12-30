@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -10,6 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.extraction.rules import extract_with_rules
 from app.ingestion.base import FetchError, FetchResult, RawJob
 from app.ingestion.rss import MAX_RESPONSE_BYTES
 from app.ingestion.text import MAX_TEXT_CHARS
@@ -532,3 +534,32 @@ async def test_the_resolver_is_consulted_for_each_sync(
     await ingest_source(db_session, source, fetchers, now=NOW)
 
     assert resolver.calls == ["example.com", "example.com"]
+
+
+async def test_a_company_board_is_filtered_stored_once_and_read_by_the_rules(
+    db_session: AsyncSession, fetchers: dict, feed_server: FakeFeedServer, resolver: FakeResolver
+) -> None:
+    resolver.records["api.lever.co"] = ["93.184.216.34"]
+    source = await make_source(db_session, name="Acme")
+    source.type = SourceType.COMPANY_BOARD
+    source.config = {"url": "https://jobs.lever.co/acme", "title_words": ["engineer"]}
+    link = "https://jobs.lever.co/acme/"
+    feed_server.add(
+        "https://api.lever.co/v0/postings/acme?mode=json",
+        json.dumps(
+            [
+                {"id": "a", "text": "Backend Engineer - EMEA", "applyUrl": f"{link}a/apply"},
+                {"id": "b", "text": "Dentist", "applyUrl": f"{link}b/apply"},
+            ]
+        ),
+    )
+
+    first = await ingest_source(db_session, source, fetchers, now=NOW)
+    second = await ingest_source(db_session, source, fetchers, now=NOW)
+
+    assert (first.fetched, first.inserted, first.error) == (2, 1, None)
+    assert (second.inserted, second.error) == (0, None)
+    (job,) = await jobs_of(db_session, source)
+    found = extract_with_rules(job.raw_text)
+    assert found.company and found.company.value == "Acme"
+    assert found.apply_url and found.apply_url.value == f"{link}a/apply"

@@ -1,7 +1,9 @@
 import re
 from html.parser import HTMLParser
+from urllib.parse import urlsplit
 
 MAX_TEXT_CHARS = 20_000  # per post: bounds what one feed entry can store
+MAX_POST_URL_LENGTH = 2_000  # longer links are dropped, not cut: half a link leads nowhere
 
 # Tags that end a line, so "<p>One</p><p>Two</p>" becomes two lines instead of "OneTwo".
 _BLOCK_TAGS = {
@@ -54,3 +56,23 @@ def html_to_text(html: str) -> str:
     lines = (line.strip() for line in text.split("\n"))
     text = _BLANK_LINES.sub("\n\n", "\n".join(lines)).strip()
     return text[:MAX_TEXT_CHARS]
+
+
+def safe_post_url(value: object) -> str | None:
+    """The post's link if it is an ordinary web address, else None.
+
+    A source is untrusted: this keeps `javascript:` links, links with a user name in them (which
+    disguise where they go) and links with spaces or control characters out of the database. The
+    web app checks again before it makes anything clickable."""
+    link = value.strip() if isinstance(value, str) else ""
+    if not link or len(link) > MAX_POST_URL_LENGTH:
+        return None
+    if not link.isprintable() or " " in link or "\\" in link:
+        return None
+    try:
+        parts = urlsplit(link)
+    except ValueError:  # for example an unclosed "[" in the host
+        return None
+    if parts.scheme not in ("http", "https") or not parts.hostname or "@" in parts.netloc:
+        return None
+    return link

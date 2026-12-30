@@ -738,3 +738,87 @@ async def test_a_malformed_id_is_422(db_client: AsyncClient, ann: dict[str, str]
 
     assert response.status_code == 422
     assert response.json()["code"] == "validation_error"
+
+
+# --- company boards ------------------------------------------------------------------------------
+
+BOARD = {"type": "company_board", "name": "Acme"}
+
+
+async def test_a_company_board_is_stored_by_its_own_page_with_the_words(
+    db_client: AsyncClient, ann: dict[str, str]
+) -> None:
+    config = {
+        "url": " https://jobs.lever.co/acme/ad208490-4052?lever-source=x ",
+        "title_words": [" Engineer ", "developer", "ENGINEER"],
+    }
+
+    response = await create(db_client, ann, **BOARD, config=config)
+
+    assert response.status_code == 201
+    assert (response.json()["type"], response.json()["config"]) == (
+        "company_board",
+        {
+            "url": "https://jobs.lever.co/acme",
+            "title_words": ["Engineer", "developer"],
+            "location_words": [],
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ("config", "problem"),
+    [
+        ({"url": "https://example.com/careers"}, "config.url"),
+        ({"url": "https://jobs.lever.co/"}, "config.url"),
+        ({"url": "https://jobs.lever.co/acme", "title_words": [" "]}, "config.title_words.0"),
+        ({"url": "https://jobs.lever.co/acme", "title_words": ["--"]}, "config.title_words.0"),
+        ({"url": "https://jobs.lever.co/acme", "title_words": ["a\u0000"]}, "config.title_words"),
+        ({"url": "https://jobs.lever.co/acme", "title_words": ["x"] * 21}, "config.title_words"),
+        ({"url": "https://jobs.lever.co/acme", "location_words": ["x" * 51]}, "location_words.0"),
+        ({"url": "https://jobs.lever.co/acme", "remote": True}, "config.remote"),
+    ],
+)
+async def test_a_company_board_with_a_wrong_config_is_422(
+    db_client: AsyncClient, ann: dict[str, str], config: dict[str, Any], problem: str
+) -> None:
+    response = await create(db_client, ann, **BOARD, config=config)
+
+    assert (response.status_code, response.json()["code"]) == (422, "invalid_config")
+    assert problem in response.json()["detail"]
+
+
+async def test_the_same_company_board_cannot_be_added_twice(
+    db_client: AsyncClient, ann: dict[str, str], bob: dict[str, str]
+) -> None:
+    first = {"url": "https://boards.greenhouse.io/acme"}
+    same = {"url": "https://job-boards.greenhouse.io/Acme/jobs/1", "title_words": ["engineer"]}
+    other_site = {"url": "https://jobs.lever.co/acme"}
+    assert (await create(db_client, ann, **BOARD, config=first)).status_code == 201
+
+    again = await create(db_client, ann, **BOARD, config=same)
+
+    assert (again.status_code, again.json()["code"]) == (409, "duplicate_source")
+    assert (await create(db_client, ann, **BOARD, config=other_site)).status_code == 201
+    assert (await create(db_client, bob, **BOARD, config=same)).status_code == 201
+
+
+async def test_the_words_of_a_board_can_be_changed(
+    db_client: AsyncClient, db_session: AsyncSession, ann: dict[str, str]
+) -> None:
+    config = {"url": "https://jobs.lever.co/acme"}
+    created = (await create(db_client, ann, **BOARD, config=config)).json()
+    source = await db_session.get(Source, uuid.UUID(created["id"]))
+    assert source is not None
+    source.etag = '"v1"'
+    await db_session.commit()
+
+    response = await db_client.patch(
+        f"{SOURCES}/{created['id']}",
+        json={"config": config | {"title_words": ["engineer"]}},
+        headers=ann,
+    )
+
+    assert response.json()["config"]["title_words"] == ["engineer"]
+    await db_session.refresh(source)
+    assert source.etag is None  # or the next sync would hear "not modified" and find nothing new

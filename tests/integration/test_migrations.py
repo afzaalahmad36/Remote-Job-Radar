@@ -6,6 +6,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -500,4 +501,29 @@ def test_applications_that_already_exist_get_no_reminder(
         assert query(test_database_url, "SELECT status FROM applications") == ["applied"]
     finally:
         command.upgrade(config, "head")
+        clear_data(test_database_url)
+
+
+def test_the_downgrade_refuses_to_strand_a_company_board(
+    config: Config, test_database_url: str
+) -> None:
+    try:
+        command.downgrade(config, "a7c4e1f9b362")  # nothing uses the type: allowed
+        command.upgrade(config, "head")
+        execute(
+            test_database_url,
+            "INSERT INTO users (id, email, hashed_password) "
+            "VALUES (gen_random_uuid(), 'ann@example.com', 'x')",
+        )
+        execute(
+            test_database_url,
+            "INSERT INTO sources (id, user_id, type, name) "
+            "SELECT gen_random_uuid(), id, 'company_board', 'Acme' FROM users",
+        )
+
+        with pytest.raises(DBAPIError, match="Delete the company_board sources first"):
+            command.downgrade(config, "a7c4e1f9b362")
+
+        assert query(test_database_url, "SELECT name FROM sources") == ["Acme"]
+    finally:
         clear_data(test_database_url)

@@ -1408,7 +1408,7 @@ export interface components {
          * SourceType
          * @enum {string}
          */
-        SourceType: "telegram" | "rss";
+        SourceType: "telegram" | "rss" | "company_board";
         /**
          * SourceUpdate
          * @description Partial update: send only the fields to change. `type` cannot be changed.

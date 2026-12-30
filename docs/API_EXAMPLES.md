@@ -388,3 +388,31 @@ curl.exe -s -X DELETE "$base/cv" -H $auth -o NUL -w "%{http_code}`n"   # 204: th
 Remove-Item $tmp
 uv run python -m scripts.seed_demo --reset                              # drops the demo user and its posts
 ```
+
+## Follow a company: `POST /sources` with `company_board`
+
+A company's public jobs page on Greenhouse, Lever or Ashby is a source like an RSS feed: it is synced
+on the same schedule and its posts go through the same extraction and scoring.
+
+```bash
+curl -s -X POST "$BASE/sources" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"type": "company_board", "name": "Acme",
+       "config": {"url": "https://jobs.lever.co/acme",
+                  "title_words": ["engineer", "developer"],
+                  "location_words": ["remote", "EMEA"]}}'
+```
+
+- **`url`**: the jobs page, or one job on it, at `boards.greenhouse.io`, `job-boards.greenhouse.io`
+  (also their `.eu.` addresses), `jobs.lever.co`, `jobs.eu.lever.co` or `jobs.ashbyhq.com`. It is
+  stored as the page's own address. Any other address, a company's own site included, is
+  `422 invalid_config`.
+- **`title_words`, `location_words`** (optional, at most 20 of 50 characters): a post is stored only
+  if its title has one of the first and its location one of the second. An empty list lets
+  everything pass. Whole words, ignoring case, a plural "s" allowed: `java` does not find
+  "JavaScript", `full stack` also finds "Fullstack". The location includes "Remote", "Hybrid" or
+  "On-site" where the site says so.
+- At most the 200 newest matching posts are read per sync. `PATCH /sources/{id}` with a new `config`
+  changes the words (the whole `config` is replaced); posts already stored stay.
+- The same company on the same site twice is `409 duplicate_source`, whatever the words.
+- A company that does not exist is found out by the first sync: `last_error` says so.

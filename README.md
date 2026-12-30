@@ -84,6 +84,8 @@ to the LLM client is enforced by code and tests, not by convention: see [Privacy
 - **Sources and ingestion**: RSS sources per user, fetched on a schedule or on demand. Every fetch
   and every redirect hop passes an SSRF check; bodies, entries and time are capped; posts are
   deduplicated by `source + external_id`.
+- **Company boards**: follow one company's jobs on Greenhouse, Lever or Ashby through their public
+  listings (no key), keeping only the posts whose title and location match your words.
 - **Extraction**: a rules engine fills title, company, stack, salary (with period), seniority,
   remote policy and apply contact, with a confidence per field. A model is asked only for key
   fields the rules missed, its answer is validated and never overrides a high-confidence rule value,

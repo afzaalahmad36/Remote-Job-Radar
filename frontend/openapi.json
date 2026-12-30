@@ -2253,7 +2253,8 @@
       "SourceType": {
         "enum": [
           "telegram",
-          "rss"
+          "rss",
+          "company_board"
         ],
         "title": "SourceType",
         "type": "string"

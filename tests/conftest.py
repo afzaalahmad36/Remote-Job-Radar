@@ -20,6 +20,7 @@ from app.api_deps import (
 from app.core.config import Settings, get_settings
 from app.db.session import get_session
 from app.ingestion.base import SourceFetcher
+from app.ingestion.company_board import CompanyBoardFetcher
 from app.ingestion.rss import RssFetcher
 from app.main import create_app
 from app.models import SourceType
@@ -97,7 +98,12 @@ def feed_server() -> FakeFeedServer:
 def fetchers(
     resolver: FakeResolver, feed_server: FakeFeedServer
 ) -> dict[SourceType, SourceFetcher]:
-    return {SourceType.RSS: RssFetcher(resolver=resolver, transport=feed_server.transport)}
+    return {
+        SourceType.RSS: RssFetcher(resolver=resolver, transport=feed_server.transport),
+        SourceType.COMPANY_BOARD: CompanyBoardFetcher(
+            resolver=resolver, transport=feed_server.transport
+        ),
+    }
 
 
 @pytest.fixture
