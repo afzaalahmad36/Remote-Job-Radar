@@ -1,6 +1,6 @@
 import enum
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import CheckConstraint, ForeignKey, Index, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
@@ -65,6 +65,8 @@ class Application(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     notes: Mapped[str | None] = mapped_column(Text, default=None)
     email_draft: Mapped[str | None] = mapped_column(Text, default=None)
+    # The day to follow up, or NULL. A date and not a moment: "in a week" has no time of day.
+    follow_up_on: Mapped[date | None] = mapped_column(default=None)
     # The copy of the job (public post fields; the apply email is a third party's address). The
     # types are those of `jobs` and `sources.name`. Written only by `refresh_snapshots`.
     job_title: Mapped[str | None] = mapped_column(String(500), default=None)

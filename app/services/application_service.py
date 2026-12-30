@@ -10,9 +10,10 @@ The notes and the draft are personal data: they are read and written here, and n
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Select, and_, func, select
+from sqlalchemy import ColumnElement, Select, and_, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -25,6 +26,8 @@ from app.schemas.pagination import PageParams
 from app.services.application_snapshot import refresh_snapshots
 from app.services.job_service import get_owned_job
 from app.services.quota_service import ensure_application_room
+
+FOLLOW_UP_AFTER = timedelta(days=7)
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,18 @@ class ApplicationDetail:
     events: list[ApplicationEvent]
 
 
+def _today() -> date:
+    """The date in UTC. The user's own may differ by one near midnight; the API does not know
+    their time zone, and a day more or less does not matter to a reminder a week away."""
+    return datetime.now(UTC).date()
+
+
+def default_follow_up(status: ApplicationStatus, today: date) -> date | None:
+    """The reminder a status starts with: a week after applying, none for any other. So a move
+    away from applied removes a reminder that no longer makes sense."""
+    return today + FOLLOW_UP_AFTER if status is ApplicationStatus.APPLIED else None
+
+
 async def create_application(
     session: AsyncSession,
     user_id: uuid.UUID,
@@ -78,7 +93,12 @@ async def create_application(
     """
     await get_owned_job(session, user_id, job_id)
     await ensure_application_room(session, user_id, quotas.max_applications)
-    application = Application(user_id=user_id, job_id=job_id, status=status)
+    application = Application(
+        user_id=user_id,
+        job_id=job_id,
+        status=status,
+        follow_up_on=default_follow_up(status, _today()),
+    )
     try:
         # A savepoint: a refused insert undoes only itself and leaves the session usable.
         async with session.begin_nested():
@@ -104,18 +124,26 @@ async def list_applications(
     user_id: uuid.UUID,
     page: PageParams,
     status: ApplicationStatus | None = None,
+    due_by: date | None = None,
 ) -> ApplicationPageData:
     """One page of the user's applications, most recently changed first, and the count of each
-    status (the counts ignore the filter, so a board can label every column from one request)."""
+    status (the counts ignore the filters, so a board can label every column from one request).
+
+    With `due_by`, only those to follow up on that day or before, the longest waiting first.
+    """
     wanted = [Application.user_id == user_id]
     if status is not None:
         wanted.append(Application.status == status)
+    order: ColumnElement[Any] = Application.updated_at.desc()
+    if due_by is not None:
+        wanted.append(Application.follow_up_on <= due_by)  # NULL (no reminder) never matches
+        order = Application.follow_up_on.asc()
     total = await session.scalar(select(func.count()).select_from(Application).where(*wanted))
     rows = await session.execute(
         _card_query()
         .where(*wanted)
         # id breaks ties, so pages are stable
-        .order_by(Application.updated_at.desc(), Application.id.desc())
+        .order_by(order, Application.id.desc())
         .limit(page.limit)
         .offset(page.offset)
     )
@@ -158,7 +186,8 @@ async def update_application(
     application_id: uuid.UUID,
     changes: ApplicationUpdate,
 ) -> ApplicationDetail:
-    """Apply the fields the user sent. A new status adds one event, in the same transaction.
+    """Apply the fields the user sent. A new status adds one event, in the same transaction, and
+    sets the reminder that status starts with; sending the current status again does neither.
 
     The row is locked (`FOR UPDATE`) while it changes, so two moves at once are applied one after
     the other and each event records the status that was really there before it. The copy of the
@@ -185,6 +214,9 @@ async def update_application(
             )
         )
         application.status = changes.status
+        application.follow_up_on = default_follow_up(changes.status, _today())
+    if "follow_up_on" in sent:  # after the status, so the user's own date wins
+        application.follow_up_on = changes.follow_up_on
     await refresh_snapshots(session, Application.id == application.id)
     await session.commit()
     return await _detail(session, user_id, application_id)

@@ -225,6 +225,12 @@ curl -s "$BASE/applications?status=applied&limit=20" -H "Authorization: Bearer $
 # Move it and write a note. Only the fields you send change; null (or blank) clears notes/draft.
 curl -s -X PATCH "$BASE/applications/$APP_ID"   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json'   -d '{"status": "applied", "notes": "Sent my CV on Monday"}'
 
+# The reminder: a move to "applied" sets `follow_up_on` to a week from now, any other move removes
+# it. Send your own date (or null for none), alone or together with a status.
+curl -s -X PATCH "$BASE/applications/$APP_ID" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"follow_up_on": "2027-01-15"}'
+# What is due by a day (pass your own today), the longest waiting first.
+curl -s "$BASE/applications?due_by=2027-01-15" -H "Authorization: Bearer $TOKEN"
+
 # A template email for the job (no model; nothing is stored or sent). `mailto` is a link that
 # opens your mail program, or null when the post gives no apply email. Edit the text, then save
 # what you keep with PATCH {"email_draft": "..."}.

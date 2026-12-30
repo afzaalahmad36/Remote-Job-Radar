@@ -15,8 +15,10 @@ export interface paths {
          * List Applications
          * @description Your applications, most recently changed first; optionally only one status.
          *
-         *     `counts` gives the number in every status whatever the filter is, so a board can label all
-         *     its columns from one request. A card carries no notes and no draft, only whether they exist.
+         *     `due_by` (a date, such as your today) keeps only those with a `follow_up_on` on that day or
+         *     before, oldest first. `counts` gives the number in every status whatever the filters are,
+         *     so a board can label all its columns from one request. A card carries no notes and no draft,
+         *     only whether they exist.
          */
         get: operations["list_applications_api_v1_applications_get"];
         put?: never;
@@ -59,10 +61,12 @@ export interface paths {
         head?: never;
         /**
          * Update Application
-         * @description Change the status, the notes or the draft; only the fields you send change.
+         * @description Change the status, the notes, the draft or the reminder; only the fields you send change.
          *
          *     Any status may move to any other, and each move is recorded as an event. `notes` or
-         *     `email_draft` set to null (or blank) clears it. Nothing is ever sent by the app.
+         *     `email_draft` set to null (or blank) clears it. A move to applied sets `follow_up_on` to a
+         *     week from now and any other move removes it, unless you send your own date (or null) with it.
+         *     Nothing is ever sent by the app.
          */
         patch: operations["update_application_api_v1_applications__application_id__patch"];
         trace?: never;
@@ -694,6 +698,8 @@ export interface components {
             email_draft: string | null;
             /** Events */
             events: components["schemas"]["ApplicationEventOut"][];
+            /** Follow Up On */
+            follow_up_on: string | null;
             /** Has Draft */
             has_draft: boolean;
             /** Has Notes */
@@ -736,6 +742,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Follow Up On */
+            follow_up_on: string | null;
             /** Has Draft */
             has_draft: boolean;
             /** Has Notes */
@@ -797,11 +805,14 @@ export interface components {
          * ApplicationUpdate
          * @description Change an application. Only the fields you send change; `notes` or `email_draft` set to
          *     null (or blank) clears it. Any status may move to any other: a rejection can come at any
-         *     stage, and a mistake can be undone.
+         *     stage, and a mistake can be undone. A new status also sets `follow_up_on` (a week from now
+         *     for applied, else null) unless you send one; null on its own removes the reminder.
          */
         ApplicationUpdate: {
             /** Email Draft */
             email_draft?: string | null;
+            /** Follow Up On */
+            follow_up_on?: string | null;
             /** Notes */
             notes?: string | null;
             status?: components["schemas"]["ApplicationStatus"] | null;
@@ -1529,6 +1540,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["ApplicationStatus"] | null;
+                due_by?: string | null;
                 limit?: number;
                 offset?: number;
             };
