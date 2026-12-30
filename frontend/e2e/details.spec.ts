@@ -75,6 +75,12 @@ for (const width of [1280, 375]) {
     await page.getByRole("textbox", { name: "Full name" }).fill("Alex Example");
     await page.getByRole("textbox", { name: "Phone" }).fill("+44 20 7946 0000");
     await page.getByRole("textbox", { name: "Short introduction" }).fill("Hello.\n\nI build apps.");
+    await page.getByRole("button", { name: "Add a project" }).click();
+    const project = page.getByRole("group", { name: "Project 1" });
+    await expect(project.getByLabel("Name")).toBeFocused();
+    await page.keyboard.type("Job Radar");
+    await project.getByLabel("Description").fill("Collects job posts and scores them.");
+    await project.getByLabel("Skills").fill("Python, PostgreSQL");
 
     // Unsaved: a link inside the app asks first.
     let asked = "";
@@ -88,6 +94,7 @@ for (const width of [1280, 375]) {
 
     await page.getByRole("button", { name: "Save details" }).click();
     await expect(page.getByText("Saved your details.")).toBeVisible();
+    await expect(project.getByLabel("Skills")).toHaveValue("Python, PostgreSQL");
     await page.getByRole("button", { name: "Copy Full name" }).click();
     await expect(page.getByRole("button", { name: "Copied Full name" })).toBeVisible();
     expect(await clipboard()).toBe("Alex Example");

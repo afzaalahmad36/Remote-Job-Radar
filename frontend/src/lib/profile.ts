@@ -3,7 +3,7 @@ import type { components } from "@/lib/api/schema";
 
 export type Profile = components["schemas"]["ProfileRead"];
 export type ProfileBody = components["schemas"]["ProfileWrite"];
-// `projects` is a list, not a text field. This form does not send it, so saved ones stay.
+// `projects` is a list, not a text field: see `lib/projects.ts`.
 export type FieldName = Exclude<keyof ProfileBody, "projects">;
 export type FormValues = Record<FieldName, string>; // as typed
 
@@ -55,7 +55,7 @@ export function savedFields(saved: Profile): { name: FieldName; label: string; v
 }
 
 /** A rough check, so the message can name the field; the API's own check is the one that counts. */
-function looksWrong(type: FieldInfo["type"], value: string): boolean {
+export function looksWrong(type: FieldInfo["type"], value: string): boolean {
   if (type === "email") return !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(value);
   if (type !== "url") return false;
   const address = value.includes("://") ? value : `https://${value}`;
@@ -65,7 +65,7 @@ function looksWrong(type: FieldInfo["type"], value: string): boolean {
   return !web || !url.hostname.includes(".") || Boolean(url.username || url.password);
 }
 
-/** The body to send (it replaces everything stored), or what is wrong and in which field. */
+/** The text fields to send (they replace what is stored), or what is wrong and in which field. */
 export function toBody(
   values: FormValues,
 ): { body: ProfileBody } | { problem: string; field: FieldName } {

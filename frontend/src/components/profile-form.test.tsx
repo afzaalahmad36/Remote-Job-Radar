@@ -1,5 +1,5 @@
 // The person here is invented.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FIELDS, type FieldName, GROUPS, type Profile, toBody, toForm } from "@/lib/profile";
@@ -26,6 +26,7 @@ const EMPTY: Profile = {
   notice_period: null,
   salary_expectation: null,
   work_permit: null,
+  projects: [],
   updated_at: null,
 };
 const SAVED: Profile = {
@@ -109,7 +110,7 @@ describe("ProfileForm", () => {
   });
 
   it.each([
-    [422, "invalid_input", "Your details could not be saved. Check the email and the links."],
+    [422, "invalid_input", "Your details could not be saved. Check the email, the links and the projects."],
     [502, "api_unavailable", "The service is not available right now. Try again shortly."],
   ])("says so after a %i and keeps what was typed", async (status, code, text) => {
     await open();
@@ -158,6 +159,126 @@ describe("ProfileForm", () => {
     render(<ProfileForm />);
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login?notice=session_ended"));
+  });
+});
+
+describe("projects", () => {
+  const RADAR = {
+    name: "Radar",
+    description: "Finds jobs.",
+    skills: ["Python", "PostgreSQL"],
+    url: "https://radar.example.com",
+  };
+  const SHOP = { name: "Shop", description: "A web shop.", skills: [], url: null };
+  const inputs = (number: number) =>
+    within(screen.getByRole("group", { name: `Project ${number}` }));
+  const type = (number: number, label: string, value: string) =>
+    fireEvent.change(inputs(number).getByRole("textbox", { name: label }), { target: { value } });
+  const sent = () =>
+    (JSON.parse(String(fetchMock.mock.calls[1]![1]?.body)) as { projects: unknown }).projects;
+
+  it("sends a new project with the rest and shows it as stored", async () => {
+    await open();
+    click("Add a project");
+    expect(document.activeElement).toBe(inputs(1).getByRole("textbox", { name: "Name" }));
+    type(1, "Name", " Radar ");
+    type(1, "Description", "Finds\njobs.");
+    type(1, "Skills", "Python, postgres,, python");
+    type(1, "Link (optional)", "radar.example.com");
+    fetchMock.mockResolvedValueOnce(json(200, { ...SAVED, projects: [RADAR] }));
+
+    click("Save details");
+
+    expect(await screen.findByText("Saved your details.")).toBeDefined();
+    expect(sent()).toEqual([
+      {
+        name: "Radar",
+        description: "Finds jobs.",
+        skills: ["Python", "postgres"],
+        url: "radar.example.com",
+      },
+    ]);
+    const skills = inputs(1).getByRole<HTMLInputElement>("textbox", { name: "Skills" });
+    expect(skills.value).toBe("Python, PostgreSQL");
+    expect(button("Save details").disabled).toBe(true);
+  });
+
+  it("keeps the saved projects when another field is saved", async () => {
+    await open({ ...SAVED, projects: [RADAR, SHOP] });
+    fill("Phone", "555 0100");
+    fetchMock.mockResolvedValueOnce(json(200, { ...SAVED, projects: [RADAR, SHOP] }));
+
+    click("Save details");
+
+    await screen.findByText("Saved your details.");
+    expect(sent()).toEqual([RADAR, SHOP]);
+  });
+
+  it("moves one up and removes one, and saves that only on Save", async () => {
+    await open({ ...SAVED, projects: [RADAR, SHOP] });
+    click("Move project 2 up");
+    click("Remove project 2");
+    expect(document.activeElement).toBe(button("Add a project"));
+    expect(screen.getByText("Not saved yet.")).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockResolvedValueOnce(json(200, { ...SAVED, projects: [SHOP] }));
+
+    click("Save details");
+
+    await screen.findByText("Saved your details.");
+    expect(sent()).toEqual([SHOP]);
+  });
+
+  it("has nothing to save for a card that was only added", async () => {
+    await open();
+    click("Add a project");
+
+    expect(button("Save details").disabled).toBe(true);
+  });
+
+  it.each([
+    ["Name", " ", "Project 2 needs a name."],
+    ["Description", "", "Project 2 needs a description."],
+    ["Name", "x".repeat(101), "Project 2 has a name that is too long: at most 100 characters."],
+    [
+      "Description",
+      "x".repeat(301),
+      "Project 2 has a description that is too long: at most 300 characters, and it has 301.",
+    ],
+    [
+      "Skills",
+      Array.from({ length: 21 }, (_, i) => `s${i}`).join(","),
+      "Project 2 can name at most 20 skills.",
+    ],
+    [
+      "Skills",
+      "x".repeat(51),
+      "Project 2 has a skill over 50 characters. Put commas between skills.",
+    ],
+    [
+      "Link (optional)",
+      "javascript:alert(1)",
+      "Project 2 has a link to check: it should look like https://example.com.",
+    ],
+  ])("names a wrong %s, moves to it and sends nothing", async (label, value, text) => {
+    await open({ ...SAVED, projects: [RADAR, { ...SHOP, url: "https://shop.example.com" }] });
+    type(2, label, value);
+
+    click("Save details");
+
+    expect(screen.getByRole("alert").textContent).toBe(text);
+    const wrong = inputs(2).getByRole("textbox", { name: label });
+    expect(document.activeElement).toBe(wrong);
+    expect(wrong.getAttribute("aria-invalid")).toBe("true");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops at 10", async () => {
+    await open({ ...SAVED, projects: Array.from({ length: 10 }, () => SHOP) });
+    click("Add a project");
+
+    expect(screen.getByText("10 is the most you can save.")).toBeDefined();
+    expect(screen.queryByRole("group", { name: "Project 11" })).toBeNull();
   });
 });
 

@@ -5,6 +5,7 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 
+import { ProjectsEditor } from "@/components/projects-editor";
 import { CopyButton } from "@/components/ui/copy-button";
 import { LoadProblem } from "@/components/ui/states";
 import { button, card, field } from "@/components/ui/styles";
@@ -19,9 +20,10 @@ import {
   toBody,
   toForm,
 } from "@/lib/profile";
+import { sameProjects, toProjectForms, toProjectsBody } from "@/lib/projects";
 import { useLeaveWarning } from "@/lib/unsaved";
 
-const INVALID = "Your details could not be saved. Check the email and the links.";
+const INVALID = "Your details could not be saved. Check the email, the links and the projects.";
 const API = "/api/v1/profile";
 
 interface FieldProps {
@@ -115,33 +117,46 @@ function Form({ initial }: { initial: Profile }) {
   const router = useRouter();
   const [stored, setStored] = useState(initial);
   const [values, setValues] = useState<FormValues>(() => toForm(initial));
+  const [projects, setProjects] = useState(() => toProjectForms(initial.projects));
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<{ text: string; field?: FieldName } | null>(null);
+  // `field` is the id of the input the problem is about.
+  const [problem, setProblem] = useState<{ text: string; field?: string } | null>(null);
   const [message, setMessage] = useState("");
   const before = toForm(stored);
-  const changed = (Object.keys(values) as FieldName[]).some((name) => values[name] !== before[name]);
+  const changed =
+    (Object.keys(values) as FieldName[]).some((name) => values[name] !== before[name]) ||
+    !sameProjects(projects, stored.projects);
   useLeaveWarning(changed);
 
   function show(next: Profile, text: string) {
     setStored(next);
     setValues(toForm(next)); // as stored: a link may have gained its "https://"
+    setProjects(toProjectForms(next.projects));
     setProblem(null);
     setMessage(text);
+  }
+
+  function edited() {
+    setProblem(null);
+    setMessage("");
+  }
+
+  function refuse({ problem: text, field: id }: { problem: string; field: string }) {
+    setProblem({ text, field: id });
+    document.getElementById(id)?.focus();
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const made = toBody(values);
-    if ("problem" in made) {
-      setProblem({ text: made.problem, field: made.field });
-      document.getElementById(made.field)?.focus();
-      return;
-    }
+    if ("problem" in made) return refuse(made);
+    const list = toProjectsBody(projects);
+    if ("problem" in list) return refuse(list);
     setBusy(true);
     setProblem(null);
     const result = await callOurApi<Profile>(API, {
       method: "PUT",
-      body: JSON.stringify(made.body),
+      body: JSON.stringify({ ...made.body, projects: list.projects }),
       contentType: "application/json",
     });
     setBusy(false);
@@ -169,14 +184,21 @@ function Form({ initial }: { initial: Profile }) {
                 invalid={problem?.field === name}
                 onChange={(value) => {
                   setValues((now) => ({ ...now, [name]: value }));
-                  setProblem(null);
-                  setMessage("");
+                  edited();
                 }}
               />
             ))}
           </div>
         </fieldset>
       ))}
+      <ProjectsEditor
+        projects={projects}
+        invalid={problem?.field}
+        onChange={(next) => {
+          setProjects(next);
+          edited();
+        }}
+      />
       {problem && (
         <p
           id="profile-problem"
